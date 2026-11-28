@@ -249,9 +249,12 @@ function sheetBody(m) {
 const STEPS = ["Кто ты", "Внешность", "Характеристики", "Вера", "Коронный навык", "Класс", "Характер", "История", "Проверка"];
 const sname = id => R.SKILLS.find(x => x.id === id).name;
 const modsText = c => Object.entries(c.mods).map(([id, v]) => `<span class="${v > 0 ? "up" : "down"}">${v > 0 ? "+" : "−"}${Math.abs(v)} ${esc(sname(id))}</span>`).join("");
-const picksText = c => [c.imp ? `${c.imp} ${pl(c.imp, ["имплант", "импланта", "имплантов"])} на выбор` : "", c.spl ? `${c.spl} ${pl(c.spl, ["заклинание", "заклинания", "заклинаний"])} на выбор` : ""].filter(Boolean).join(", ");
+const picksText = c => [c.imp ? `${c.imp} ${pl(c.imp, ["имплант", "импланта", "имплантов"])} на выбор` : "", c.spl ? `${c.spl} ${pl(c.spl, ["заклинание", "заклинания", "заклинаний"])} на выбор` : "",
+  c.any ? `${c.any} ${pl(c.any, ["заклинание или имплант", "заклинания или импланта", "заклинаний или имплантов"])} на выбор` : ""].filter(Boolean).join(", ");
+const startText = c => [...c.wpn.map(x => x.n), ...c.inv, ...(c.cr ? [`+${c.cr} кредитов`] : [])].join(", ");
 // Что класс даёт бесплатно на выбор — игрок просит мастера, мастер добавляет.
-const freeNote = (k, c) => c?.[k] ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${c[k]} ${k === "imp" ? pl(c[k], ["имплант", "импланта", "имплантов"]) : pl(c[k], ["заклинание", "заклинания", "заклинаний"])} на выбор бесплатно, добавляет мастер. Больше — за кредиты.</p>` : "";
+const freeNote = (k, c) => c?.[k] ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${c[k]} ${k === "imp" ? pl(c[k], ["имплант", "импланта", "имплантов"]) : pl(c[k], ["заклинание", "заклинания", "заклинаний"])} на выбор бесплатно, добавляет мастер. Больше — за кредиты.</p>`
+  : c?.any ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${picksText(c)} бесплатно — одно из двух, добавляет мастер. Больше — за кредиты.</p>` : "";
 const STEP = [
   () => `<h2 class="stepH">Кто ты?</h2><p class="hint">Основное из досье. После регистрации эти данные меняет только мастер.</p>
     <div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${planetInfo()}${fld("race")}${fld("h")}${fld("w")}</div>`,
@@ -278,8 +281,8 @@ const STEP = [
       <i class="dot" aria-hidden="true"></i>
       <span class="cn"><b>${esc(k.name)}</b><span>${esc(k.text)}</span></span>
       <span class="mods">${modsText(k)}</span>
-      <small>${esc([...k.wpn.map(x => x.n), ...k.inv].join(", ") || "Без стартовых вещей")}${picksText(k) ? `<em>${picksText(k)}</em>` : ""}</small></button>`).join("")}</div>
-    ${c && (c.imp || c.spl) ? `<div class="banner" style="margin:18px 0 0">${esc(c.name)}: ${picksText(c)}. Это бесплатно — после регистрации скажи мастеру, что хочешь, и он добавит. Больше можно купить за кредиты.</div>` : ""}`;
+      <small>${esc(startText(k) || "Без стартовых вещей")}${picksText(k) ? `<em>${picksText(k)}</em>` : ""}</small></button>`).join("")}</div>
+    ${c && (c.imp || c.spl || c.any) ? `<div class="banner" style="margin:18px 0 0">${esc(c.name)}: ${picksText(c)}. Это бесплатно — после регистрации скажи мастеру, что хочешь, и он добавит. Больше можно купить за кредиты.</div>` : ""}`;
   },
   () => `<h2 class="stepH">Какой ты?</h2><p class="hint">Пара честных строк в каждом поле — мастеру этого хватит, чтобы зацепить персонажа за сюжет.</p>
     <div class="two">${fld("ideals")}${fld("traits")}${fld("bonds")}${fld("flaws")}</div>`,
