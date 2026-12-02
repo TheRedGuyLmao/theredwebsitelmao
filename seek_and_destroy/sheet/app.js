@@ -129,9 +129,10 @@ function planetInfo() {
   const p = R.PLANETS.find(x => x[0] === S.planet) || R.PLANETS[0];
   const own = S.planet === R.OTHER, done = own && S.pname.trim() && S.pdesc.trim();
   return `<div class="pinfo wide"><div class="toolbar" style="margin:0 0 6px">
-      <h3>${own ? esc(S.pname.trim() || "Своя планета") : esc(p[1])}<small>${own ? `${esc(R.planetCode(S))} · система на выбор мастера` : `система ${esc(p[2])} · ${esc(p[0])}`}</small></h3>
+      <h3>${own ? esc(S.pname.trim() || "Своя планета") : esc(p[1])}<small>${own ? `${esc(R.planetCode(S))} · система на выбор мастера` : `${p[2] ? `система ${esc(p[2])} · ` : ""}${esc(p[0])}`}</small></h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${own ? `<button data-act="pdlg"${done ? "" : ' class="pri"'}>${done ? "Изменить описание" : "Описать планету"}</button>` : ""}<button data-act="atlas">Все планеты</button></div></div>
     <p>${own ? (done ? esc(S.pdesc) : `<span style="color:var(--acc)">Планета ещё не описана.</span>`) : esc(p[3])}</p>
+    ${!own && p[4] ? `<p class="pop"><b>Население:</b> ${esc(p[4])}</p>` : ""}
     ${own ? `<p class="hint" style="margin:6px 0 0">${esc(R.OTHER_NOTE)}</p>` : ""}</div>`;
 }
 // Окно поверх страницы. Поля в нём меняют S так же, как поля на странице.
@@ -142,7 +143,7 @@ function dialog(html, foot = `<span></span><button class="pri" data-act="dclose"
 }
 const planetDlg = () => dialog(`<h2 class="stepH">Своя планета</h2><p class="hint">${esc(R.OTHER_NOTE)}</p><div class="f">${fld("pname")}${fld("pcode")}${fld("pdesc", "wide")}</div>`);
 const atlasDlg = () => dialog(`<h2 class="stepH">Планеты</h2><p class="hint">Обитаемые миры, о которых знает каждый. Можно выбрать и свою планету — тогда опишешь её сам.</p>
-  <div class="atlas">${R.PLANETS.map(([c, n, sys, t]) => `<div class="box${S.planet === c ? " on" : ""}"><h3>${esc(n)}<span>${sys ? `${esc(sys)} · ${esc(c)}` : "придумываешь сам"}</span></h3><p>${esc(t)}</p>
+  <div class="atlas">${R.PLANETS.map(([c, n, sys, t, pop]) => `<div class="box${S.planet === c ? " on" : ""}"><h3>${esc(n)}<span>${c === R.OTHER ? "придумываешь сам" : `${sys ? `${esc(sys)} · ` : ""}${esc(c)}`}</span></h3><p>${esc(t)}</p>${pop ? `<p class="pop"><b>Население:</b> ${esc(pop)}</p>` : ""}
     <button data-act="pick" data-c="${esc(c)}" style="margin-top:10px"${S.planet === c ? " disabled" : ""}>${S.planet === c ? "Выбрана" : "Выбрать"}</button></div>`).join("")}</div>`);
 const faithSel = () => `<label>Вера<select data-k="faith">${opt("", "Не выбрана", S.faith)}${R.FAITHS.map(f => opt(f.id, `${f.name} — ${f.perk}`, S.faith)).join("")}</select></label>`;
 const clsSel = () => `<label>Класс<select data-k="cls">${opt("", "Не выбран", S.cls)}${R.CLASSES.map(c => opt(c.id, c.name, S.cls)).join("")}</select></label>`;
@@ -178,13 +179,13 @@ function idCard(m) {
   const A = m === "admin", f = R.faithOf(S), h = R.humanity(S), cn = R.connection(S);
   const fact = (l, v) => `<div><dt>${l}</dt><dd>${esc(v || "—")}</dd></div>`;
   const top = A
-    ? `<div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${S.planet === R.OTHER ? fld("pname") + fld("pcode") + fld("pdesc", "wide") : ""}${fld("race")}${clsSel()}${fld("h")}${fld("w")}${faithSel()}${sigSel()}${num("cr", "Кредиты")}${num("sp", "Очки навыков")}</div>`
+    ? `<div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${S.planet === R.OTHER ? fld("pname") + fld("pcode") + fld("pdesc", "wide") : ""}${fld("race")}${clsSel()}${packSel()}${fld("h")}${fld("w")}${faithSel()}${sigSel()}${num("cr", "Кредиты")}${num("sp", "Очки навыков")}</div>`
     : `<h2 class="nm">${esc(S.name || "Без имени")}</h2><p class="sub">${esc([S.race, R.profName(S), S.sex].filter(Boolean).join(" · ") || "—")}</p>
        <dl class="facts">${fact("Дата рождения", S.dob && (R.age(S.dob) !== null ? `${S.dob} · ${R.ageText(R.age(S.dob))}` : S.dob))}${fact("Планета", `${R.planetName(S)} · ${R.planetCode(S)}`)}${fact("Рост", S.h && S.h + " см")}${fact("Вес", S.w && S.w + " кг")}${fact("Вера", f ? `${f.name}: ${f.perk}, +1 ${short(f.attr)}` : "")}</dl>`;
   return `<section class="panel idc">${photo(m !== "view")}<div>${top}</div>
     <div class="strip">
       <div class="big"><small>Федеральный номер</small><span id="fid">${esc(R.fid(S))}</span></div>
-      <div class="meters">${meter("hum", "Человечность", h, R.humanityMax(S), "Стойкость")}${meter("con", "Связь с миром", cn, R.connectionMax(S), "Сила воли")}</div>
+      <div class="meters">${meter("hum", "Человечность", h, R.humanityMax(S), "Стойкость")}${meter("con", "Равновесие", cn, R.connectionMax(S), "Сила воли")}</div>
       <div class="big"><small>Кредиты</small>${m === "player" ? `<input class="crin" data-k="cr" data-n="1" inputmode="numeric" value="${esc(S.cr)}" aria-label="Кредиты">` : esc(S.cr)}</div>
       <div class="big${S.sp ? " acc" : ""}"><small>Очки навыков</small>${S.sp}${A ? ` <button data-act="givesp" style="min-height:34px;padding:0 10px;font-size:14px">+1 очко</button>` : ""}</div>
     </div>${balanceBox()}</section>`;
@@ -208,23 +209,21 @@ function lvlBand(m) {
       : `<p>${S.lvl >= R.MAX_LVL ? "Максимальный уровень." : "Каждый новый уровень даёт 1 очко навыков."}</p>`}</section>`;
 }
 
-// Списки «название + описание»: оружие, импланты (ещё цена в человечности), заклинания.
+// Списки «фото + название + описание»: оружие, предметы, импланты и заклинания (у двух последних ещё цена).
 // Чем платят за импланты и заклинания: [подсказка у поля цены, подпись в списке].
-const COST = { imp: ["Цена в человечности", "человечности"], spl: ["Цена в связи с миром", "связи с миром"] };
-const DESC = { wpn: ["Название", "Урон, патроны, особенности"], imp: ["Имплант", "Что делает, где установлен"], spl: ["Заклинание", "Эффект, цена, ограничения"] };
+const COST = { imp: ["Цена в человечности", "человечности"], spl: ["Цена в равновесии", "равновесия"] };
+const DESC = { wpn: ["Название", "Урон, патроны, особенности"], inv: ["Предмет", "Что это, особенности"], imp: ["Имплант", "Что делает, где установлен"], spl: ["Заклинание", "Эффект, цена, ограничения"] };
 function listEdit(k, add) {
   const inp = (i, f, v, ph, extra = "") => `<input data-l="${k}" data-i="${i}" data-f="${f}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}"${extra}>`;
   const x = i => `<button class="x" data-act="del" data-l="${k}" data-i="${i}" aria-label="Удалить">✕</button>`;
-  const rows = DESC[k]
-    ? S[k].map((it, i) => `<div class="row ${COST[k] ? "imp" : "wpn"}">${inp(i, "n", it.n, DESC[k][0])}${COST[k] ? inp(i, "c", it.c, "0", ` inputmode="numeric" title="${COST[k][0]}"`) : ""}${inp(i, "d", it.d, DESC[k][1])}${x(i)}</div>`)
-    : S[k].map((it, i) => `<div class="row"><input data-l="${k}" data-i="${i}" value="${esc(it)}" aria-label="Строка"><button class="x" data-act="del" data-l="${k}" data-i="${i}" aria-label="Удалить">✕</button></div>`);
+  const pb = (i, p) => `<label class="pbtn" title="${p ? "Сменить фото" : "Добавить фото"}">${p ? `<img src="${esc(p)}" alt="">` : "📷"}<input type="file" accept="image/*" data-lp="${k}" data-i="${i}" aria-label="Фото"></label>`;
+  const rows = S[k].map((it, i) => `<div class="row ${COST[k] ? "imp" : "wpn"}">${pb(i, it.p)}${inp(i, "n", it.n, DESC[k][0])}${COST[k] ? inp(i, "c", it.c, "0", ` inputmode="numeric" title="${COST[k][0]}"`) : ""}${inp(i, "d", it.d, DESC[k][1])}${x(i)}</div>`);
   return `<div>${rows.join("")}<button class="add" data-act="addl" data-l="${k}">${add}</button></div>`;
 }
 // Список с кнопкой «Изменить»: сначала просто читается, править — по кнопке.
+// Навести на строку — всплывает фото крупнее и описание.
 function listBox(k, title, add, can, note = "") {
-  const items = DESC[k]
-    ? S[k].filter(x => x.n || x.d).map(x => `<li><b>${esc(x.n || "Без названия")}${COST[k] && x.c ? ` <em>−${esc(x.c)} ${COST[k][1]}</em>` : ""}</b>${x.d ? `<span>${esc(x.d)}</span>` : ""}</li>`)
-    : S[k].filter(Boolean).map(x => `<li>${esc(x)}</li>`);
+  const items = S[k].map((x, i) => [x, i]).filter(([x]) => x.n || x.d).map(([x, i]) => `<li data-item="${k}:${i}" tabindex="0">${x.p ? `<img class="thumb" src="${esc(x.p)}" alt="">` : ""}<div><b>${esc(x.n || "Без названия")}${COST[k] && x.c ? ` <em>−${esc(x.c)} ${COST[k][1]}</em>` : ""}</b>${x.d ? `<span>${esc(x.d)}</span>` : ""}</div></li>`);
   return `<div class="box"><h3>${title}${can ? `<button class="sm${open[k] ? " pri" : ""}" data-act="invt" data-l="${k}">${open[k] ? "Готово" : "Изменить"}</button>` : ""}</h3>${note}
     ${open[k] && can ? listEdit(k, add) : items.length ? `<ul class="ilist">${items.join("")}</ul>` : `<p class="none">Пусто</p>`}</div>`;
 }
@@ -251,7 +250,16 @@ const sname = id => R.SKILLS.find(x => x.id === id).name;
 const modsText = c => Object.entries(c.mods).map(([id, v]) => `<span class="${v > 0 ? "up" : "down"}">${v > 0 ? "+" : "−"}${Math.abs(v)} ${esc(sname(id))}</span>`).join("");
 const picksText = c => [c.imp ? `${c.imp} ${pl(c.imp, ["имплант", "импланта", "имплантов"])} на выбор` : "", c.spl ? `${c.spl} ${pl(c.spl, ["заклинание", "заклинания", "заклинаний"])} на выбор` : "",
   c.any ? `${c.any} ${pl(c.any, ["заклинание или имплант", "заклинания или импланта", "заклинаний или имплантов"])} на выбор` : ""].filter(Boolean).join(", ");
-const startText = c => [...c.wpn.map(x => x.n), ...c.inv, ...(c.cr ? [`+${c.cr} кредитов`] : [])].join(", ");
+const startText = c => [...c.wpn.map(x => x.n), ...c.inv, ...(c.cr ? [`+${c.cr} кредитов`] : []), ...(c.packs ? [`набор на выбор: ${c.packs.map(p => p.name).join(" / ")}`] : [])].join(", ");
+// Окно выбора набора снаряжения (у Стрелка: пистолет и SMG или лук и рогатка).
+function packDlg() {
+  const c = R.classOf(S); if (!c?.packs) return;
+  dialog(`<h2 class="stepH">Набор снаряжения</h2><p class="hint">${esc(c.name)} выбирает, с чем начать. Сменить набор можно до регистрации.</p>
+    <div class="faiths">${c.packs.map(p => `<button class="fc${S.pack === p.id ? " on" : ""}" data-act="pack" data-p="${p.id}" aria-pressed="${S.pack === p.id}"><b>${esc(p.name)}</b>
+      <em>Оружие</em><span>${esc(p.wpn.map(x => x.n).join(", "))}</span><em style="margin-top:8px">Предметы</em><span>${esc(p.inv.join(", "))}</span></button>`).join("")}</div>`,
+    `<button data-act="dclose">Отмена</button><span></span>`);
+}
+const packSel = () => { const c = R.classOf(S); return c?.packs ? `<label>Набор снаряжения<select data-k="pack">${opt("", "Не выбран", S.pack)}${c.packs.map(p => opt(p.id, p.name, S.pack)).join("")}</select></label>` : ""; };
 // Что класс даёт бесплатно на выбор — игрок просит мастера, мастер добавляет.
 const freeNote = (k, c) => c?.[k] ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${c[k]} ${k === "imp" ? pl(c[k], ["имплант", "импланта", "имплантов"]) : pl(c[k], ["заклинание", "заклинания", "заклинаний"])} на выбор бесплатно, добавляет мастер. Больше — за кредиты.</p>`
   : c?.any ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${picksText(c)} бесплатно — одно из двух, добавляет мастер. Больше — за кредиты.</p>` : "";
@@ -282,6 +290,8 @@ const STEP = [
       <span class="cn"><b>${esc(k.name)}</b><span>${esc(k.text)}</span></span>
       <span class="mods">${modsText(k)}</span>
       <small>${esc(startText(k) || "Без стартовых вещей")}${picksText(k) ? `<em>${picksText(k)}</em>` : ""}</small></button>`).join("")}</div>
+    ${c?.packs ? `<div class="pinfo" style="margin:18px 0 0"><div class="toolbar" style="margin:0"><h3>${S.pack ? `Набор: ${esc(c.packs.find(p => p.id === S.pack).name)}` : `<span style="color:var(--acc)">Набор снаряжения не выбран</span>`}</h3>
+      <button data-act="packdlg"${S.pack ? "" : ' class="pri"'}>${S.pack ? "Сменить набор" : "Выбрать набор"}</button></div></div>` : ""}
     ${c && (c.imp || c.spl || c.any) ? `<div class="banner" style="margin:18px 0 0">${esc(c.name)}: ${picksText(c)}. Это бесплатно — после регистрации скажи мастеру, что хочешь, и он добавит. Больше можно купить за кредиты.</div>` : ""}`;
   },
   () => `<h2 class="stepH">Какой ты?</h2><p class="hint">Пара честных строк в каждом поле — мастеру этого хватит, чтобы зацепить персонажа за сюжет.</p>
@@ -434,37 +444,39 @@ document.addEventListener("input", e => {
 });
 
 /* ---------- редактор портрета: увеличить, уменьшить, подвинуть ---------- */
-const CW = 320, CH = 400; // размер готового портрета (4:5)
-let crop = null;          // { img, base, zoom, x, y } — x, y: левый верхний угол картинки в рамке
+// Портрет — 320×400 (4:5); фото вещи, оружия, импланта или заклинания — квадрат 240×240.
+let crop = null; // { img, W, H, base, zoom, x, y, target } — x, y: левый верхний угол картинки в рамке
 function cropDraw() {
   const c = $("#crop"); if (!c || !crop) return;
-  const s = crop.base * crop.zoom, w = crop.img.width * s, h = crop.img.height * s;
-  crop.x = Math.min(0, Math.max(CW - w, crop.x)); crop.y = Math.min(0, Math.max(CH - h, crop.y)); // рамка всегда заполнена
-  const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, CW, CH);
+  const { W, H } = crop, s = crop.base * crop.zoom, w = crop.img.width * s, h = crop.img.height * s;
+  crop.x = Math.min(0, Math.max(W - w, crop.x)); crop.y = Math.min(0, Math.max(H - h, crop.y)); // рамка всегда заполнена
+  const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   g.drawImage(crop.img, crop.x, crop.y, w, h);
 }
 function cropZoom(z) {
   // Масштаб вокруг центра рамки, чтобы картинка не «уезжала».
-  const s0 = crop.base * crop.zoom, cx = (CW / 2 - crop.x) / s0, cy = (CH / 2 - crop.y) / s0;
+  const { W, H } = crop, s0 = crop.base * crop.zoom, cx = (W / 2 - crop.x) / s0, cy = (H / 2 - crop.y) / s0;
   crop.zoom = Math.min(5, Math.max(1, z));
-  const s1 = crop.base * crop.zoom; crop.x = CW / 2 - cx * s1; crop.y = CH / 2 - cy * s1;
+  const s1 = crop.base * crop.zoom; crop.x = W / 2 - cx * s1; crop.y = H / 2 - cy * s1;
   const r = $("#cropz"); if (r) r.value = crop.zoom;
   cropDraw();
 }
-function cropOpen(img) {
-  const base = Math.max(CW / img.width, CH / img.height);
-  crop = { img, base, zoom: 1, x: (CW - img.width * base) / 2, y: (CH - img.height * base) / 2 };
-  dialog(`<h2 class="stepH">Портрет</h2><p class="hint">Тяни картинку, чтобы подвинуть. Ползунок или колёсико мыши — увеличить и уменьшить.</p>
-    <div class="cropbox"><canvas id="crop" width="${CW}" height="${CH}" aria-label="Портрет: тяни, чтобы подвинуть"></canvas></div>
+// target: null — портрет; { k, i } — фото строки списка k.
+function cropOpen(img, target = null) {
+  const W = target ? 240 : 320, H = target ? 240 : 400, base = Math.max(W / img.width, H / img.height);
+  crop = { img, W, H, base, zoom: 1, x: (W - img.width * base) / 2, y: (H - img.height * base) / 2, target };
+  const had = target && S[target.k][target.i]?.p;
+  dialog(`<h2 class="stepH">${target ? "Фото" : "Портрет"}</h2><p class="hint">Тяни картинку, чтобы подвинуть. Ползунок или колёсико мыши — увеличить и уменьшить.</p>
+    <div class="cropbox"><canvas id="crop" class="${target ? "sq" : ""}" width="${W}" height="${H}" aria-label="Тяни, чтобы подвинуть"></canvas></div>
     <label class="cropz">Масштаб<input id="cropz" type="range" min="1" max="5" step="0.01" value="1"></label>`,
-    `<button data-act="dclose">Отмена</button><button class="pri" data-act="cropok">Готово</button>`);
+    `<button data-act="dclose">Отмена</button><div style="display:flex;gap:8px">${had ? `<button class="warn" data-act="photorm">Убрать фото</button>` : ""}<button class="pri" data-act="cropok">Готово</button></div>`);
   cropDraw();
 }
 document.addEventListener("input", e => { if (e.target.id === "cropz" && crop) cropZoom(+e.target.value); });
 document.addEventListener("wheel", e => { if (e.target.id !== "crop" || !crop) return; e.preventDefault(); cropZoom(crop.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
 document.addEventListener("pointerdown", e => {
   if (e.target.id !== "crop" || !crop) return;
-  const c = e.target, k = CW / c.clientWidth; let px = e.clientX, py = e.clientY;
+  const c = e.target, k = crop.W / c.clientWidth; let px = e.clientX, py = e.clientY;
   c.setPointerCapture(e.pointerId);
   const move = ev => { crop.x += (ev.clientX - px) * k; crop.y += (ev.clientY - py) * k; px = ev.clientX; py = ev.clientY; cropDraw(); };
   const up = () => { c.removeEventListener("pointermove", move); c.removeEventListener("pointerup", up); c.removeEventListener("pointercancel", up); };
@@ -473,11 +485,12 @@ document.addEventListener("pointerdown", e => {
 
 document.addEventListener("change", e => {
   const t = e.target;
-  if (!t.dataset.photo) return;
+  if (!t.dataset.photo && !t.dataset.lp) return;
   const file = t.files[0]; if (!file) return;
   t.value = ""; // чтобы ту же картинку можно было выбрать снова
+  const target = t.dataset.lp ? { k: t.dataset.lp, i: +t.dataset.i } : null;
   const im = new Image(), u = URL.createObjectURL(file);
-  im.onload = () => { URL.revokeObjectURL(u); cropOpen(im); };
+  im.onload = () => { URL.revokeObjectURL(u); cropOpen(im, target); };
   im.onerror = () => toast("Не удалось открыть картинку", 1);
   im.src = u;
 });
@@ -505,13 +518,20 @@ document.addEventListener("click", async e => {
       case "atlas": atlasDlg(); break;
       case "pick": S.planet = b.dataset.c; draftSoon(); if (S.planet === R.OTHER) planetDlg(); else $("#dlg").close(); break;
       case "dclose": crop = null; $("#dlg").close(); break;
-      case "cropok": {
-        cropDraw(); S.photo = $("#crop").toDataURL("image/jpeg", .85); crop = null;
+      case "cropok": case "photorm": {
+        const t = crop?.target, pic = a === "photorm" ? "" : (cropDraw(), $("#crop").toDataURL("image/jpeg", t ? .8 : .85));
+        if (t) S[t.k][t.i].p = pic; else S.photo = pic;
+        crop = null;
         if (mode === "wiz") draftSoon(); else dirty = true;
         $("#dlg").close(); break;
       }
       case "faith": S.faith = b.dataset.f; render(); draftSoon(); break;
-      case "cls": S.cls = b.dataset.c; render(); draftSoon(); break;
+      case "cls": {
+        const was = S.cls; S.cls = b.dataset.c; if (was !== S.cls) S.pack = "";
+        render(); draftSoon(); if (R.classOf(S)?.packs && !S.pack) packDlg(); break;
+      }
+      case "packdlg": packDlg(); break;
+      case "pack": S.pack = b.dataset.p; draftSoon(); $("#dlg").close(); break;
       case "startwiz": mode = "wiz"; step = 0; render(); scrollTo(0, 0); break;
       case "reopenask":
         dialog(`<h2 class="stepH">Изменить персонажа?</h2><p>Персонаж вернётся в создание со всеми текущими данными. Можно поменять что угодно: досье, характеристики, веру, класс, коронный навык.</p>
@@ -566,8 +586,8 @@ document.addEventListener("click", async e => {
       case "aattr": S.attr[b.dataset.k] = Math.min(10, Math.max(1, S.attr[b.dataset.k] + d)); dirty = true; render(); break;
       case "ark": S.rk[b.dataset.id] = Math.max(0, (S.rk[b.dataset.id] || 0) + d); dirty = true; render(); break;
       case "addl": {
-        const k = b.dataset.l; S[k].push(COST[k] ? { n: "", c: "", d: "" } : DESC[k] ? { n: "", d: "" } : ""); dirty = true; render();
-        const ins = document.querySelectorAll(`input[data-l="${k}"]`); (DESC[k] ? ins[ins.length - (COST[k] ? 3 : 2)] : ins[ins.length - 1])?.focus();
+        const k = b.dataset.l; S[k].push(COST[k] ? { n: "", c: "", d: "", p: "" } : { n: "", d: "", p: "" }); dirty = true; render();
+        const ins = document.querySelectorAll(`input[data-l="${k}"]`); ins[ins.length - (COST[k] ? 3 : 2)]?.focus();
         break;
       }
       case "del": S[b.dataset.l].splice(+b.dataset.i, 1); dirty = true; render(); break;
@@ -623,17 +643,23 @@ function showTip(el) {
   const x = el.dataset.skill && R.SKILLS.find(k => k.id === el.dataset.skill);
   // Навык: название и характеристика, описание, кому подходит.
   if (x) tip.innerHTML = `<b>${esc(x.name)}</b><small>${esc(R.ATTRS.find(a => a.id === x.attr).name)}</small><p>${esc(x.text)}</p>${x.fit ? `<em>${esc(x.fit)}</em>` : ""}`;
+  // Вещь, оружие, имплант или заклинание: фото крупнее и описание.
+  else if (el.dataset.item) {
+    const [k, i] = el.dataset.item.split(":"), it = S?.[k]?.[+i];
+    if (!it) return;
+    tip.innerHTML = `${it.p ? `<img class="big" src="${esc(it.p)}" alt="">` : ""}<b>${esc(it.n || "Без названия")}</b>${COST[k] && it.c ? `<small>−${esc(it.c)} ${COST[k][1]}</small>` : ""}${it.d ? `<p>${esc(it.d)}</p>` : ""}`;
+  }
   // Код планеты: что значит число посередине.
   else if (el.dataset.codes) tip.innerHTML = `<b>Код планеты</b><p>СИСТЕМА-<u>НН</u>-НННН. Буквы системы можно выдумать самому, главное — две цифры посередине:</p><ul class="codes">${R.PLANET_TYPES.map(([n, t]) => `<li><span>${n}</span>${esc(t)}</li>`).join("")}</ul>`;
   else tip.textContent = el.dataset.tip;
-  tip.classList.toggle("rich", !!(x || el.dataset.codes)); tip.classList.add("on");
+  tip.classList.toggle("rich", !!(x || el.dataset.codes || el.dataset.item)); tip.classList.add("on");
   const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
   tip.style.top = (r.top - h - 8 > 0 ? r.top - h - 8 : r.bottom + 8) + "px";
 }
 const hideTip = () => tip.classList.remove("on");
-document.addEventListener("mouseover", e => { const el = e.target.closest("[data-tip],[data-skill],[data-codes]"); el ? showTip(el) : hideTip(); });
-document.addEventListener("focusin", e => { const el = e.target.closest("[data-tip],[data-skill],[data-codes]"); el ? showTip(el) : hideTip(); });
+document.addEventListener("mouseover", e => { const el = e.target.closest("[data-tip],[data-skill],[data-codes],[data-item]"); el ? showTip(el) : hideTip(); });
+document.addEventListener("focusin", e => { const el = e.target.closest("[data-tip],[data-skill],[data-codes],[data-item]"); el ? showTip(el) : hideTip(); });
 addEventListener("scroll", hideTip, { passive: true });
 
 // Окно закрыли (кнопкой или Esc) — перерисовать страницу под ним.

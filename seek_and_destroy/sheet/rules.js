@@ -11,20 +11,37 @@ export const YEAR_NOTE = "Действия происходят в 3051 году
 export const MAX_LVL = 20; // максимальный уровень; каждый новый уровень даёт 1 очко навыков
 
 // [код, название, система, описание для игроков]
+// [код, название, система, описание, население]. Система пустая — показывается только код.
 export const PLANETS = [
   ["AJ-01-0001", "Плекс", "Аббра-Джонс",
-    "Самая технически продвинутая планета галактики и столица. Здесь заседает правительство СверхВселенной, а на орбите висит главная станция ИАБ."],
-  ["AU-03-5534", "Пенелид", "Аврора",
-    "Самая магически развитая планета. Владение магией здесь ценится выше денег, происхождения и всего остального."],
-  ["DE-08-0051", "Элизиум", "Делириум",
-    "Тихая меланхоличная планета. Учёные изучают её по сей день: её медленно поглощает странная сила, которую называют Блеклостью."],
-  ["VG-23-0512", "Ротфронт", "Вергиллия",
-    "Ледяная планета. Работа на износ, рабские условия, и выбраться отсюда удаётся немногим."],
-  ["GR-00-2001", "Пфир-Гаас", "Гобор",
-    "Дикая планета: джунгли, поля, саванны и пустыни, между ними — деревенские поселения."],
+    "Столица развития технологий. Столица развития общества. Планета, что объединяет всё и вся. Футуризм в своём наиболее вероятном проявлении. Солнечное сплетение СверхВселенной.",
+    "ВСЕ."],
+  ["AU-55-0334", "Пенелид", "Аврора",
+    "«Вторая» столица СверхВселенной для маг-ориентированных граждан. Замки, дворцы, улицы с каменной плиткой.",
+    "В основном — зверолюди."],
+  ["DE-23-0051", "Элизиум", "Делириум",
+    "Тихая меланхоличная планета, построенная в стиле модернизма. Небо здесь на удивление прекрасно. Грусть красной нитью проходит по всей территории, но люди, по-видимому, не сдаются.",
+    "В основном люди."],
+  ["SI-23-0512", "Ротфронт", "",
+    "Ледяная планета. Работа на износ, рабские условия, и выбраться отсюда удаётся немногим. Панельные дома, вечный снег. Снаружи долго не выжить. Густой снег не позволяет видеть время суток.",
+    "Реплики-наблюдатели и преступники. Есть малоимущие семьи, но они там мало выживают, и их чаще всего мешают с грязью."],
+  ["GR-12-2001", "Пфир-Гаас", "Гобор",
+    "Дикая планета: джунгли, поля, саванны и пустыни, между ними — деревенские поселения.",
+    "Неандертальцы. Особенно выделяющихся индивидов забирают на Плекс или Пенелид."],
+  ["ZR-55-0414", "Альмадэр", "",
+    "Планета, населённая множеством рас. Процветающая и наполненная магией. Несмотря на преобладание магии, на ней активно развивается стимпанк.",
+    "ВСЕ."],
+  ["VG-21-2077", "Наттстад", "Вергиллия",
+    "Планета мечты. Здесь рождаются и умирают легенды.",
+    "В основном люди и самые простые из зверолюдей."],
+  ["AU-69-0420", "Фория", "Аврора",
+    "Пляжи, курорты, моря и океаны. Свежие морепродукты и отличная погода. Идеальный выбор для отпуска.",
+    ""],
   ["XX-00-0000", "Другая", "",
-    "Своя планета. Опиши её сам: мастер решит, как она впишется в мир."],
+    "Своя планета. Опиши её сам: мастер решит, как она впишется в мир.", ""],
 ];
+// Коды планет, которые поменялись: старые листы переводятся на новые сами.
+const PLANET_RENAMED = { "AU-03-5534": "AU-55-0334", "DE-08-0051": "DE-23-0051", "VG-23-0512": "SI-23-0512", "GR-00-2001": "GR-12-2001" };
 export const OTHER = "XX-00-0000";
 // Подсказка для игрока, который придумывает свою планету.
 export const OTHER_NOTE = "Любая планета, которую ты придумаешь, находится в пределах СверхВселенной — не на Фронтире.";
@@ -83,11 +100,26 @@ export const SKILLS = ATTRS.flatMap(a => a.skills.map(([id, name, text, fit]) =>
 // wpn/inv — что выдаётся при регистрации, cr — прибавка к стартовым кредитам.
 // imp/spl — сколько имплантов/заклинаний на выбор игрок может бесплатно попросить у мастера,
 // any — сколько штук «заклинание ИЛИ имплант» (на выбор игрока). Больше — покупать за кредиты. Добавляет мастер.
+// Старые названия стартовых вещей классов: при повторной регистрации они меняются на нынешние.
+const OLD_GEAR = {
+  gun: ["Пистолет Hugger-22", "Патроны 9 мм (30 шт.)", "Длинный магазин с патронами 9 мм, 30 патр. (3 шт.)"],
+  det: ["Патроны .358 магнум (15 шт.)"],
+};
+
 export const CLASSES = [
   { id: "adv", name: "Авантюрист", text: "Самый скучный вариант, когда не хочется выбирать.",
     mods: { equi: 1, will: 1, auth: -1 }, wpn: [], inv: ["Телефон"], cr: 200, imp: 0, spl: 0, any: 1 },
   { id: "gun", name: "Стрелок", text: "Эксперт в оружии, глаз-алмаз, запах пороха завораживает.",
-    mods: { per: 1, auth: 1, med: -1 }, wpn: [{ n: "Пистолет Hugger-9", d: "Магазин: 10/10 патр." }], inv: ["Магазин с патронами 9 мм (3 шт.)", "Снайперский прицел (бинокль)"], imp: 0, spl: 0, any: 1 },
+    mods: { per: 1, auth: 1, med: -1 }, wpn: [], inv: [], imp: 0, spl: 0, any: 1,
+    // Набор снаряжения на выбор (packs): первый — по умолчанию для старых листов.
+    packs: [
+      { id: "fire", name: "Пистолет и SMG",
+        wpn: [{ n: "Пистолет Hugger-9", d: "Магазин: 10/10 патр." }, { n: "SMG «Сатарога»", d: "Магазин: 30/30 патр." }],
+        inv: ["Магазин с патронами 9 мм (3 шт.)", "Магазин для SMG 9 мм (3 шт.)", "Снайперский прицел (бинокль)"] },
+      { id: "bow", name: "Лук и рогатка",
+        wpn: [{ n: "Надёжный лук", d: "" }, { n: "Рогатка", d: "" }],
+        inv: ["Карбоновые стрелы (30 шт.)", "Металлические шары (30 шт.)", "Подзорная труба"] },
+    ] },
   { id: "tech", name: "Техник", text: "Золотые руки, умник, собирай крутые прибамбасы.",
     mods: { hand: 1, an: 1, end: -1 }, wpn: [], inv: ["Пояс с инструментами", "Самодельное радио", "Лёгкие материалы"], imp: 2, spl: 0 },
   { id: "mage", name: "Маг", text: "На одной волне с маной, используй фантазию в свою пользу.",
@@ -111,7 +143,7 @@ const AFTER = ["look", "photo", "ideals", "traits", "bonds", "flaws", "bio", "wh
 
 export const blank = () => ({
   created: false, lvl: 1,
-  name: "", sex: "", dob: "", planet: "AJ-01-0001", pname: "", pdesc: "", pcode: "", race: "", prof: "", cls: "", kit: "", h: "", w: "",
+  name: "", sex: "", dob: "", planet: "AJ-01-0001", pname: "", pdesc: "", pcode: "", race: "", prof: "", cls: "", pack: "", kit: "", h: "", w: "",
   look: "", photo: "",
   attr: { int: 1, psy: 1, phy: 1, mot: 1 }, faith: "", sig: "",
   ideals: "", traits: "", bonds: "", flaws: "", bio: "", why: "",
@@ -128,6 +160,7 @@ export function normalize(o) {
   const s = blank();
   for (const k of TEXT) s[k] = String(o[k] ?? s[k]).slice(0, k === "photo" ? 300000 : 6000);
   if (s.photo && !s.photo.startsWith("data:image/")) s.photo = "";
+  if (PLANET_RENAMED[s.planet]) s.planet = PLANET_RENAMED[s.planet];
   if (!PLANETS.some(p => p[0] === s.planet)) s.planet = PLANETS[0][0];
   s.created = o.created === true;
   s.lvl = int(o.lvl, 1, MAX_LVL, 1);
@@ -136,15 +169,21 @@ export function normalize(o) {
   for (const a of ATTRS) s.attr[a.id] = int(o.attr?.[a.id], 1, 10, 1);
   s.faith = FAITHS.some(f => f.id === o.faith) ? o.faith : "";
   s.cls = CLASSES.some(c => c.id === o.cls) ? o.cls : "";
-  s.kit = CLASSES.some(c => c.id === o.kit) ? o.kit : ""; // чей класс снаряжение уже выдано
+  // pack — выбранный набор снаряжения класса; kit — какой класс и набор уже выданы («gun:bow»).
+  s.pack = classOf(s)?.packs?.some(p => p.id === o.pack) ? o.pack : "";
+  s.kit = CLASSES.some(c => c.id === String(o.kit ?? "").split(":")[0]) ? String(o.kit) : "";
   s.sig = SKILLS.some(x => x.id === o.sig) ? o.sig : "";
   for (const x of SKILLS) { const r = int(o.rk?.[x.id], 0, 20, 0); if (r) s.rk[x.id] = r; }
   const list = v => Array.isArray(v) ? v.slice(0, 200) : [];
-  s.inv = list(o.inv).map(x => String(x ?? "").slice(0, 300));
-  s.wpn = list(o.wpn).map(x => ({ n: String(x?.n ?? "").slice(0, 300), d: String(x?.d ?? "").slice(0, 600) }));
+  // Маленькое фото у вещи/оружия/импланта/заклинания: только картинка, не больше ~90 КБ.
+  const pic = v => { v = String(v ?? ""); return v.startsWith("data:image/") && v.length <= 120000 ? v : ""; };
+  const thing = x => typeof x === "string" ? { n: x.slice(0, 300), d: "", p: "" } // старые листы: предмет был просто строкой
+    : { n: String(x?.n ?? "").slice(0, 300), d: String(x?.d ?? "").slice(0, 600), p: pic(x?.p) };
+  s.inv = list(o.inv).map(thing);
+  s.wpn = list(o.wpn).map(thing);
   // Заклинания раньше были просто строками — старые листы переводим в {название, описание}.
-  s.spl = list(o.spl).map(x => typeof x === "string" ? { n: x.slice(0, 300), c: "", d: "" } : { n: String(x?.n ?? "").slice(0, 300), c: String(x?.c ?? "").slice(0, 6), d: String(x?.d ?? "").slice(0, 600) });
-  s.imp = list(o.imp).map(x => ({ n: String(x?.n ?? "").slice(0, 300), c: String(x?.c ?? "").slice(0, 6), d: String(x?.d ?? "").slice(0, 600) }));
+  s.spl = list(o.spl).map(x => ({ ...thing(x), c: String(x?.c ?? "").slice(0, 6) }));
+  s.imp = list(o.imp).map(x => ({ ...thing(x), c: String(x?.c ?? "").slice(0, 6) }));
   return s;
 }
 
@@ -152,6 +191,13 @@ export const spent = s => ATTRS.reduce((a, x) => a + s.attr[x.id] - MIN, 0);
 export const faithOf = s => FAITHS.find(f => f.id === s.faith);
 export const attrOf = id => SKILLS.find(x => x.id === id)?.attr;
 export const classOf = s => CLASSES.find(c => c.id === s.cls);
+// Снаряжение класса с выбранным набором. Без набора (старые листы) — первый набор.
+export function gearOf(clsId, packId) {
+  const c = CLASSES.find(k => k.id === clsId);
+  if (!c) return { wpn: [], inv: [], cr: 0 };
+  const p = c.packs ? c.packs.find(x => x.id === packId) || c.packs[0] : null;
+  return { wpn: [...c.wpn, ...(p?.wpn || [])], inv: [...c.inv, ...(p?.inv || [])], cr: c.cr || 0 };
+}
 // Профессия в листе — это класс (у старых листов мог остаться свободный текст).
 export const profName = s => classOf(s)?.name || s.prof;
 // Прибавка класса к навыку (может быть отрицательной).
@@ -162,7 +208,7 @@ export const skill = (s, id) => Math.max(0, eff(s, attrOf(id)) + (s.rk[id] || 0)
 // Потолок навыка: значение, когда в него вложено максимум очков.
 export const ceil = (s, id) => Math.max(0, eff(s, attrOf(id)) + cap(s, id) + mod(s, id));
 // Человечность: максимум 100 + 10 за каждое очко Стойкости, импланты её отнимают.
-// Связь с миром: максимум 100 + 10 за каждое очко Силы воли, заклинания её отнимают.
+// Равновесие: максимум 100 + 10 за каждое очко Силы воли, заклинания его отнимают.
 // Цену каждого импланта/заклинания назначает мастер.
 export const PER_POINT = 10;
 export const humanityMax = s => 100 + PER_POINT * skill(s, "end");
@@ -185,7 +231,7 @@ export function balanceOf(s) {
   if (h <= 0) out.push({ level: "break", ...STATES.psycho });
   else if (h < WARN_AT) out.push({ level: "warn", name: "Человечность на исходе", text: `Осталось ${h}. Ещё немного металла — и ${STATES.psycho.name.toLowerCase()}.` });
   if (c <= 0) out.push({ level: "break", ...STATES.monk });
-  else if (c < WARN_AT) out.push({ level: "warn", name: "Связь с миром на исходе", text: `Осталось ${c}. Ещё немного магии — и ${STATES.monk.name.toLowerCase()}.` });
+  else if (c < WARN_AT) out.push({ level: "warn", name: "Равновесие на исходе", text: `Осталось ${c}. Ещё немного магии — и ${STATES.monk.name.toLowerCase()}.` });
   return out;
 }
 // Код своей планеты: СИСТЕМА-НН-НННН, например KR-07-1234. Пустой — значит XX-00-0000.
@@ -240,6 +286,7 @@ export function creationErrors(s) {
   if (spent(s) !== POOL) e.push(`Распределено ${spent(s)} из ${POOL} очков характеристик`);
   if (!faithOf(s)) e.push("Не выбрана вера");
   if (!classOf(s)) e.push("Не выбран класс");
+  else if (classOf(s).packs && !s.pack) e.push("Не выбран набор снаряжения");
   if (!s.sig) e.push("Не выбран коронный навык");
   return e;
 }
@@ -252,7 +299,7 @@ export function playerUpdate(oldS, inc) {
   if (!old.created) {
     for (const k of ["name", "sex", "dob", "planet", "pname", "pdesc", "pcode", "race", "prof", "h", "w", ...AFTER]) n[k] = inc[k];
     n.inv = inc.inv; n.wpn = inc.wpn;
-    n.attr = inc.attr; n.faith = inc.faith; n.sig = inc.sig; n.cls = inc.cls;
+    n.attr = inc.attr; n.faith = inc.faith; n.sig = inc.sig; n.cls = inc.cls; n.pack = classOf(n)?.packs?.some(p => p.id === inc.pack) ? inc.pack : "";
     const c = classOf(n); // импланты и заклинания игрок сам не добавляет — это делает мастер
     for (const a of ATTRS) if (n.attr[a.id] > MAX) throw new Error(`${a.name} не может быть больше ${MAX}`);
     if (spent(n) > POOL) throw new Error(`Можно распределить только ${POOL} очков`);
@@ -262,17 +309,21 @@ export function playerUpdate(oldS, inc) {
       n.created = true;
       // Стартовое снаряжение класса. Если после «Изменить персонажа» класс сменился —
       // забираем снаряжение прежнего класса (по одной штуке каждого предмета), чтобы его нельзя было копить.
-      const prev = CLASSES.find(k => k.id === old.kit);
-      if (prev && prev.id !== c.id) {
-        for (const x of prev.wpn) { const i = n.wpn.findIndex(y => y.n === x.n); if (i >= 0) n.wpn.splice(i, 1); }
-        for (const x of prev.inv) { const i = n.inv.indexOf(x); if (i >= 0) n.inv.splice(i, 1); }
-        n.cr -= prev.cr || 0; // и стартовые кредиты прежнего класса
+      const kit = c.id + (n.pack ? ":" + n.pack : "");
+      const [pc, pp] = old.kit.split(":"), prev = old.kit ? gearOf(pc, pp) : null, now = gearOf(c.id, n.pack);
+      const take = (list, name) => { const i = list.findIndex(y => y.n === name); if (i >= 0) list.splice(i, 1); };
+      // Вещи, которые раньше выдавал класс под другим названием (например, Hugger-22) — меняем на нынешние.
+      for (const id of [pc, c.id]) for (const x of OLD_GEAR[id] || []) { take(n.wpn, x); take(n.inv, x); }
+      if (prev && old.kit !== kit) {
+        for (const x of prev.wpn) take(n.wpn, x.n);
+        for (const x of prev.inv) take(n.inv, x);
+        n.cr -= prev.cr; // и стартовые кредиты прежнего класса
       }
-      if (old.kit !== c.id) n.cr += c.cr || 0;
+      if (old.kit !== kit) n.cr += now.cr;
       // То, что уже лежит в инвентаре, второй раз не выдаём.
-      n.wpn = [...c.wpn.filter(x => !n.wpn.some(y => y.n === x.n)).map(x => ({ ...x })), ...n.wpn];
-      n.inv = [...c.inv.filter(x => !n.inv.includes(x)), ...n.inv];
-      n.kit = c.id;
+      n.wpn = [...now.wpn.filter(x => !n.wpn.some(y => y.n === x.n)).map(x => ({ ...x, p: "" })), ...n.wpn];
+      n.inv = [...now.inv.filter(x => !n.inv.some(y => y.n === x)).map(x => ({ n: x, d: "", p: "" })), ...n.inv];
+      n.kit = kit;
     }
     return n;
   }
