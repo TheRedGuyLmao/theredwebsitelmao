@@ -140,6 +140,7 @@ function planetInfo() {
 function dialog(html, foot = `<span></span><button class="pri" data-act="dclose">Готово</button>`) {
   const d = $("#dlg");
   d.innerHTML = `<div class="panel">${html}<div class="nav">${foot}</div></div>`;
+  requestAnimationFrame(() => grow(d));
   if (!d.open) d.showModal();
 }
 const planetDlg = () => dialog(`<h2 class="stepH">Своя планета</h2><p class="hint">${esc(R.OTHER_NOTE)}</p><div class="f">${fld("pname")}${fld("pcode")}${fld("pdesc", "wide")}</div>`);
@@ -404,6 +405,7 @@ function render() {
   else if (mode === "edit") body = `<div class="panel toolbar" style="margin-bottom:14px"><button data-act="back">← Все игроки</button><span style="overflow-wrap:anywhere">логин: ${esc(editing)}</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button data-act="peek"${peek ? ' class="pri"' : ""}>${peek ? "← Вернуться к правке" : "Глазами игрока"}</button>${peek ? "" : `<button data-act="pass">Сменить пароль</button><button class="warn" data-act="delask">Удалить игрока</button>`}</div></div>` + (peek ? peekView() : sheetBody("admin"));
   else body = sheetBody("player");
   app.innerHTML = body + banner() + saveBar();
+  grow(app);
   scrollTo(0, y);
 }
 // Лист так, как его видит игрок: без заметок мастера, всё закрыто от нажатий.
@@ -448,8 +450,14 @@ function markDirty() {
 }
 
 /* ---------- события ---------- */
+// Текстовые поля растут под весь текст — ничего не надо прокручивать внутри поля.
+function growOne(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
+function grow(root) { root.querySelectorAll("textarea").forEach(growOne); }
+addEventListener("resize", () => grow(document));
+
 document.addEventListener("input", e => {
   const t = e.target;
+  if (t.tagName === "TEXTAREA") growOne(t);
   if (t.dataset.k === "dob") {
     // Только цифры, тире ставятся сами: 20510121 → 2051-01-21
     const d = t.value.replace(/\D/g, "").slice(0, 8);
