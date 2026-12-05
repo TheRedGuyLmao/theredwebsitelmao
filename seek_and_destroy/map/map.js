@@ -42,14 +42,23 @@ export function mountMap(root, ctx) {
   const settle = () => { base = saved = JSON.stringify(data.map); undo = []; dirty = false; };
 
   /* ---------- вид: перемещение и масштаб ---------- */
-  function fitAspect() { const r = svg.getBoundingClientRect(); if (r.width) view.h = view.w * r.height / r.width; }
+  // Высота вида подстраивается под пропорции окна — вокруг центра, чтобы карта не уезжала вбок.
+  function fitAspect() { const r = svg.getBoundingClientRect(); if (r.width && r.height) { const cy = view.y + view.h / 2; view.h = view.w * r.height / r.width; view.y = cy - view.h / 2; } }
   function apply() { fitAspect(); svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); }
   function zoomAt(f, cx, cy) {
     const w = Math.min(M.W * 1.6, Math.max(180, view.w * f)), k = w / view.w;
     view.x = cx - (cx - view.x) * k; view.y = cy - (cy - view.y) * k; view.w = w; apply();
   }
   function toMap(ev) { const r = svg.getBoundingClientRect(); return { x: view.x + (ev.clientX - r.left) / r.width * view.w, y: view.y + (ev.clientY - r.top) / r.height * view.h }; }
-  function fit() { view = { x: -60, y: -60, w: M.W + 120, h: M.H + 120 }; apply(); }
+  // «Вся карта»: в центре Аббра-Джонс, СверхВселенная целиком (с надписью «ФРОНТИР») вписана в окно.
+  let fitted = false;
+  function fit() {
+    const r = svg.getBoundingClientRect(), R = (data?.map.border.r ?? 1080) + 150, cx = M.W / 2, cy = M.H / 2;
+    const a = r.width && r.height ? r.height / r.width : 1;
+    const w = a >= 1 ? 2 * R : 2 * R / a; // окно выше, чем шире — по ширине, иначе по высоте
+    view = { x: cx - w / 2, y: cy - (w * a) / 2, w, h: w * a };
+    fitted = !!(r.width && r.height); apply();
+  }
 
   /* ---------- отрисовка ---------- */
   // «ФРОНТИР» по кругу снаружи границы СверхВселенной: слово повторяется вдоль всего кольца.
@@ -153,6 +162,7 @@ export function mountMap(root, ctx) {
   svg.addEventListener("pointerdown", e => {
     svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, e); moved = false;
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), w: view.w }; drag = null; return; }
+    touched = true;
     const pl = e.target.closest("[data-pl]"), sy = e.target.closest("[data-sys]"), p0 = toMap(e);
     if (ctx.admin && edit && pl) { const p = plOf(pl.dataset.pl); drag = { kind: "pl", p, dx: p.x - p0.x, dy: p.y - p0.y }; }
     else if (ctx.admin && edit && sy && !pl) { const s = sysOf(sy.dataset.sys); drag = { kind: "sys", s, sx: s.x, sy: s.y, x0: p0.x, y0: p0.y, kids: data.map.planets.filter(p => p.sys === s.id).map(p => [p, p.x, p.y]) }; }
@@ -183,8 +193,10 @@ export function mountMap(root, ctx) {
     if (!moved) { sel = d.target; hist = null; refresh(); }
   };
   svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
-  svg.addEventListener("wheel", e => { e.preventDefault(); const p = toMap(e); zoomAt(e.deltaY < 0 ? 1 / 1.15 : 1.15, p.x, p.y); }, { passive: false });
-  const ro = new ResizeObserver(() => apply()); ro.observe(svg);
+  svg.addEventListener("wheel", e => { e.preventDefault(); touched = true; const p = toMap(e); zoomAt(e.deltaY < 0 ? 1 / 1.15 : 1.15, p.x, p.y); }, { passive: false });
+  // Пока карту не трогали, при первом настоящем размере окна (или если его ещё не было) вписываем её заново.
+  let touched = false;
+  const ro = new ResizeObserver(() => { if (!touched || !fitted) fit(); else apply(); }); ro.observe(svg);
 
   /* ---------- кнопки и поля ---------- */
   root.addEventListener("click", async e => {
@@ -193,9 +205,9 @@ export function mountMap(root, ctx) {
     const c = { x: view.x + view.w / 2, y: view.y + view.h / 2 };
     try {
       switch (a) {
-        case "zin": zoomAt(1 / 1.3, c.x, c.y); break;
-        case "zout": zoomAt(1.3, c.x, c.y); break;
-        case "fit": fit(); break;
+        case "zin": touched = true; zoomAt(1 / 1.3, c.x, c.y); break;
+        case "zout": touched = true; zoomAt(1.3, c.x, c.y); break;
+        case "fit": touched = false; fit(); break;
         case "close": sel = null; hist = null; refresh(); break;
         case "undo": if (undo.length) { data.map = JSON.parse(undo.pop()); base = JSON.stringify(data.map); dirty = base !== saved; lastPush = 0; if (sel && !plOf(sel) && !sysOf(sel)) sel = null; tools(); refresh(); } break;
         case "revert": data.map = JSON.parse(saved); settle(); sel = null; tools(); refresh(); ctx.toast("Несохранённые правки отменены"); break;
