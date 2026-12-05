@@ -69,9 +69,13 @@ export function mountMap(root, ctx) {
   }
   function draw() {
     const m = data.map, here = new Set(Object.values(m.at)), mine = m.at[data.me];
-    const orbit = p => { // станция кружит вокруг ближайшей планеты своей системы
-      const near = m.planets.filter(q => q.kind === "planet" && q.sys === p.sys).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-      return near ? `<circle class="orbit" cx="${near.x}" cy="${near.y}" r="${Math.hypot(near.x - p.x, near.y - p.y).toFixed(0)}"/>` : "";
+    // Станция кружит вокруг ближайшей планеты (или луны), если стоит рядом с ней — ближе ORBIT_MAX.
+    // Станции вдали от планет (например, на границе) орбит не рисуют.
+    const ORBIT_MAX = 200;
+    const orbit = p => {
+      const d = q => Math.hypot(q.x - p.x, q.y - p.y);
+      const near = m.planets.filter(q => q !== p && (q.kind === "planet" || q.kind === "moon")).sort((a, b) => d(a) - d(b))[0];
+      return near && d(near) <= ORBIT_MAX ? `<circle class="orbit" cx="${near.x}" cy="${near.y}" r="${d(near).toFixed(0)}"/>` : "";
     };
     svg.innerHTML = `<defs><filter id="mglow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="7"/></filter></defs>
       <g class="stars">${STARS}</g>
