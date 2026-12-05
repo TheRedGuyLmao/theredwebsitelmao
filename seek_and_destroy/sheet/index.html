@@ -245,9 +245,24 @@ input.bad{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .ilist li{display:flex;gap:10px;align-items:flex-start}
 .ilist li .thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;border:1px solid var(--line)}
 .ilist li[data-item]{cursor:help}
+.ilist li .ico{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:8px;background:var(--teal2);color:var(--teal);border:1px solid var(--line)}
+.ico svg,.ibtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ibtn{grid-column:1;grid-row:2;width:44px;min-height:36px;padding:0;display:grid;place-items:center;color:var(--mute);border-style:dashed}
+.icomenu{position:fixed;z-index:30;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:min(340px,92vw);padding:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.icomenu button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border-color:transparent;text-align:left;font-size:14px}
+.icomenu button:first-child{grid-column:1/-1;border-color:var(--line)}
+.icomenu button:hover{background:var(--teal2)}
+.icomenu button.on{border-color:var(--teal);color:var(--teal);background:var(--teal2)}
+.icomenu svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ibtn.set{color:var(--teal);border-style:solid;border-color:var(--teal)}
+.ilist li .thumb.art{width:72px;height:36px;object-fit:contain;border-radius:6px}
+.pbtn.art img{object-fit:contain}
+.tip.rich img.big.art{aspect-ratio:2/1;object-fit:contain;max-width:300px}
 .tip.rich img.big{display:block;width:100%;max-width:220px;aspect-ratio:1;object-fit:cover;border-radius:8px;margin:0 0 8px}
 .cropz{max-width:320px;margin:0 auto}
 .cropz input{padding:0;min-height:32px;accent-color:var(--teal)}
+#who button.on{background:#fff;color:var(--teal)}
+#who .hbtn{display:inline-grid;place-items:center;min-height:38px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font:500 15px Inter,sans-serif}
 .pinfo{border:1px solid var(--line);border-left:6px solid var(--teal);border-radius:12px;padding:12px 14px;background:var(--teal2)}
 .pinfo h3 small{display:block;font:500 13px Inter,sans-serif;color:var(--mute)}
 .pop{margin-top:6px!important;font-size:14px;color:var(--mute)}

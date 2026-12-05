@@ -61,7 +61,8 @@ function demo() {
   const K = "iab-demo-v1";
   let db; try { db = JSON.parse(localStorage.getItem(K)); } catch {}
   if (!db || !db.s || !db.users) db = seed();
-  const w = () => { try { localStorage.setItem(K, JSON.stringify(db)); } catch {} };
+  // Карту демо правит страница карты — её данные берём из хранилища, чтобы не перезаписать.
+  const w = () => { try { const cur = JSON.parse(localStorage.getItem(K) || "{}"); db.map = cur.map; db.mapHist = cur.mapHist; localStorage.setItem(K, JSON.stringify(db)); } catch {} };
   const me = () => db.role === "admin" ? "theredguylmao" : "игрок";
   const later = v => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v))), 50));
   return {
@@ -209,6 +210,41 @@ function lvlBand(m) {
       : `<p>${S.lvl >= R.MAX_LVL ? "Максимальный уровень." : "Каждый новый уровень даёт 1 очко навыков."}</p>`}</section>`;
 }
 
+// Значки-заглушки (простые линии 24×24, цвет берут от текста).
+const ICON_SVG = {
+  wpn: '<path d="M3 8h15l1-2h2v5h-6l-2 2v2h-3l-1 4H6l1.5-6H3z"/><path d="M10 13h3"/>',
+  dev: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><rect x="8.5" y="5.5" width="7" height="10" rx="1"/><path d="M11 18.5h2"/>',
+  tool: '<path d="M14.5 6.5a4 4 0 0 0-5.6 4.9L3 17.3 6.7 21l5.9-5.9a4 4 0 0 0 4.9-5.6l-2.6 2.6-2.4-2.4z"/>',
+  food: '<path d="M10 2h4v4l2 3v11.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 20.5V9l2-3z"/><path d="M8 13h8"/>',
+  ammo: '<path d="M8 3h8l-1.5 18h-5z"/><path d="M9 8h6M9.4 12h5.2M9.8 16h4.4"/>',
+  wear: '<path d="M8.5 3 3 6l2 4.5 2.5-1.2V21h9V9.3l2.5 1.2L21 6l-5.5-3c-.6 1.6-1.9 2.6-3.5 2.6S9.1 4.6 8.5 3z"/>',
+  cons: '<path d="M17 3l4 4M19 5l-8.5 8.5M14 6l4 4M6.5 13.5l4 4L7 21H3v-4z"/><path d="M9 11l2 2"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  spell: '<path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/>',
+  dot: '<circle cx="12" cy="12" r="3.2" fill="currentColor"/>',
+};
+const icoName = id => R.ICONS.find(i => i[0] === id)?.[1] || "";
+const ico = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON_SVG[id] || ICON_SVG.dot}</svg>`;
+
+// Меню выбора значка: всплывает под кнопкой, все варианты сразу.
+function closeIcoMenu() { document.querySelector(".icomenu")?.remove(); }
+function icoMenu(btn) {
+  closeIcoMenu();
+  const k = btn.dataset.l, i = btn.dataset.i, it = S[k][+i], auto = R.iconOf({ ...it, t: "" }, k);
+  const opt = (t, label, id) => `<button data-act="icset" data-l="${k}" data-i="${i}" data-t="${t}" class="${(it.t || "") === t ? "on" : ""}">${ico(id)}<span>${label}</span></button>`;
+  const m = document.createElement("div");
+  m.className = "icomenu"; m.setAttribute("role", "menu");
+  m.innerHTML = opt("", `Сам (${icoName(auto).toLowerCase()})`, auto) + R.ICONS.map(([id, name]) => opt(id, name, id)).join("");
+  (btn.closest("dialog") || document.body).append(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, r.left)) + "px";
+  m.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
+  m.querySelector(".on")?.focus();
+}
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".icomenu, .ibtn")) closeIcoMenu(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeIcoMenu(); });
+addEventListener("scroll", closeIcoMenu, { passive: true });
+
 // Списки «фото + название + описание»: оружие, предметы, импланты и заклинания (у двух последних ещё цена).
 // Чем платят за импланты и заклинания: [подсказка у поля цены, подпись в списке].
 const COST = { imp: ["Цена в человечности", "человечности"], spl: ["Цена в равновесии", "равновесия"] };
@@ -216,14 +252,15 @@ const DESC = { wpn: ["Название", "Урон, патроны, особен
 function listEdit(k, add) {
   const inp = (i, f, v, ph, extra = "") => `<input data-l="${k}" data-i="${i}" data-f="${f}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}"${extra}>`;
   const x = i => `<button class="x" data-act="del" data-l="${k}" data-i="${i}" aria-label="Удалить">✕</button>`;
-  const pb = (i, p) => `<label class="pbtn" title="${p ? "Сменить фото" : "Добавить фото"}">${p ? `<img src="${esc(p)}" alt="">` : "📷"}<input type="file" accept="image/*" data-lp="${k}" data-i="${i}" aria-label="Фото"></label>`;
-  const rows = S[k].map((it, i) => `<div class="row ${COST[k] ? "imp" : "wpn"}">${pb(i, it.p)}${inp(i, "n", it.n, DESC[k][0])}${COST[k] ? inp(i, "c", it.c, "0", ` inputmode="numeric" title="${COST[k][0]}"`) : ""}${inp(i, "d", it.d, DESC[k][1])}${x(i)}</div>`);
+  const pb = (i, p, it) => { const a = !p && R.picOf(it); return `<label class="pbtn${a ? " art" : ""}" title="${p ? "Сменить фото" : a ? "Стоит арт — можно поставить своё фото" : "Добавить фото"}">${p ? `<img src="${esc(p)}" alt="">` : a ? `<img src="${esc(a.src)}" alt="">` : "📷"}<input type="file" accept="image/*" data-lp="${k}" data-i="${i}" aria-label="Фото"></label>`; };
+  const ib = (i, it) => { const id = R.iconOf(it, k); return `<button class="ibtn${it.t ? " set" : ""}" data-act="icyc" data-l="${k}" data-i="${i}" title="Значок: ${icoName(id)}${it.t ? "" : " (сам)"} — нажми, чтобы выбрать" aria-label="Значок: ${icoName(id)}">${ico(id)}</button>`; };
+  const rows = S[k].map((it, i) => `<div class="row ${COST[k] ? "imp" : "wpn"}">${pb(i, it.p, it)}${ib(i, it)}${inp(i, "n", it.n, DESC[k][0])}${COST[k] ? inp(i, "c", it.c, "0", ` inputmode="numeric" title="${COST[k][0]}"`) : ""}${inp(i, "d", it.d, DESC[k][1])}${x(i)}</div>`);
   return `<div>${rows.join("")}<button class="add" data-act="addl" data-l="${k}">${add}</button></div>`;
 }
 // Список с кнопкой «Изменить»: сначала просто читается, править — по кнопке.
 // Навести на строку — всплывает фото крупнее и описание.
 function listBox(k, title, add, can, note = "") {
-  const items = S[k].map((x, i) => [x, i]).filter(([x]) => x.n || x.d).map(([x, i]) => `<li data-item="${k}:${i}" tabindex="0">${x.p ? `<img class="thumb" src="${esc(x.p)}" alt="">` : ""}<div><b>${esc(x.n || "Без названия")}${COST[k] && x.c ? ` <em>−${esc(x.c)} ${COST[k][1]}</em>` : ""}</b>${x.d ? `<span>${esc(x.d)}</span>` : ""}</div></li>`);
+  const items = S[k].map((x, i) => [x, i]).filter(([x]) => x.n || x.d).map(([x, i]) => `<li data-item="${k}:${i}" tabindex="0">${(pc => pc ? `<img class="thumb${pc.art ? " art" : ""}" src="${esc(pc.src)}" alt="">` : `<span class="ico" title="${icoName(R.iconOf(x, k))}">${ico(R.iconOf(x, k))}</span>`)(R.picOf(x))}<div><b>${esc(x.n || "Без названия")}${COST[k] && x.c ? ` <em>−${esc(x.c)} ${COST[k][1]}</em>` : ""}</b>${x.d ? `<span>${esc(x.d)}</span>` : ""}</div></li>`);
   return `<div class="box"><h3>${title}${can ? `<button class="sm${open[k] ? " pri" : ""}" data-act="invt" data-l="${k}">${open[k] ? "Готово" : "Изменить"}</button>` : ""}</h3>${note}
     ${open[k] && can ? listEdit(k, add) : items.length ? `<ul class="ilist">${items.join("")}</ul>` : `<p class="none">Пусто</p>`}</div>`;
 }
@@ -378,9 +415,11 @@ function peekView() {
   return html;
 }
 function header() {
-  $("#who").innerHTML = API.demo
+  // Карта и сводки — отдельные страницы (/seek_and_destroy/map/ и /news/), вход у них общий с чарником.
+  const mapBtn = `<a class="hbtn" href="../map/">Карта</a><a class="hbtn" href="../news/">Сводки</a>`;
+  $("#who").innerHTML = mapBtn + (API.demo
     ? `<span>Демо:</span><button data-act="role" data-r="player" class="${ME.admin ? "" : "on"}">Игрок</button><button data-act="role" data-r="admin" class="${ME.admin ? "on" : ""}">Мастер</button><button data-act="reset">Сбросить</button>`
-    : ME ? `<span>${esc(ME.admin ? `${ME.name || ME.login} [мастер]` : `${ME.login} · игрок`)}</span><button data-act="logout">Выйти</button>` : "";
+    : ME ? `<span>${esc(ME.admin ? `${ME.name || ME.login} [мастер]` : `${ME.login} · игрок`)}</span><button data-act="logout">Выйти</button>` : "");
 }
 async function home() {
   open = {}; peek = false; dirty = false; delArm = false; editing = "";
@@ -586,11 +625,18 @@ document.addEventListener("click", async e => {
       case "aattr": S.attr[b.dataset.k] = Math.min(10, Math.max(1, S.attr[b.dataset.k] + d)); dirty = true; render(); break;
       case "ark": S.rk[b.dataset.id] = Math.max(0, (S.rk[b.dataset.id] || 0) + d); dirty = true; render(); break;
       case "addl": {
-        const k = b.dataset.l; S[k].push(COST[k] ? { n: "", c: "", d: "", p: "" } : { n: "", d: "", p: "" }); dirty = true; render();
+        const k = b.dataset.l; S[k].push(COST[k] ? { n: "", c: "", d: "", p: "", t: "" } : { n: "", d: "", p: "", t: "" }); dirty = true; render();
         const ins = document.querySelectorAll(`input[data-l="${k}"]`); ins[ins.length - (COST[k] ? 3 : 2)]?.focus();
         break;
       }
       case "del": S[b.dataset.l].splice(+b.dataset.i, 1); dirty = true; render(); break;
+      case "icyc": icoMenu(b); break;
+      case "icset": {
+        const it = S[b.dataset.l]?.[+b.dataset.i]; if (!it) return;
+        it.t = b.dataset.t; closeIcoMenu();
+        if (mode === "wiz") draftSoon(); else dirty = true;
+        render(); toast(it.t ? `Значок: ${icoName(it.t)}` : `Значок подбирается сам: ${icoName(R.iconOf(it, b.dataset.l))}`); break;
+      }
       case "savesheet": S = mode === "edit" ? await API.put(editing, S) : await API.save(S); dirty = false; render(); toast("Сохранено"); break;
       case "revert": dirty = false; S = mode === "edit" ? await API.load(editing) : await API.sheet(); render(); break;
       case "open": {
@@ -647,7 +693,8 @@ function showTip(el) {
   else if (el.dataset.item) {
     const [k, i] = el.dataset.item.split(":"), it = S?.[k]?.[+i];
     if (!it) return;
-    tip.innerHTML = `${it.p ? `<img class="big" src="${esc(it.p)}" alt="">` : ""}<b>${esc(it.n || "Без названия")}</b>${COST[k] && it.c ? `<small>−${esc(it.c)} ${COST[k][1]}</small>` : ""}${it.d ? `<p>${esc(it.d)}</p>` : ""}`;
+    const pc = R.picOf(it);
+    tip.innerHTML = `${pc ? `<img class="big${pc.art ? " art" : ""}" src="${esc(pc.src)}" alt="">` : ""}<b>${esc(it.n || "Без названия")}</b>${COST[k] && it.c ? `<small>−${esc(it.c)} ${COST[k][1]}</small>` : ""}${it.d ? `<p>${esc(it.d)}</p>` : ""}`;
   }
   // Код планеты: что значит число посередине.
   else if (el.dataset.codes) tip.innerHTML = `<b>Код планеты</b><p>СИСТЕМА-<u>НН</u>-НННН. Буквы системы можно выдумать самому, главное — две цифры посередине:</p><ul class="codes">${R.PLANET_TYPES.map(([n, t]) => `<li><span>${n}</span>${esc(t)}</li>`).join("")}</ul>`;

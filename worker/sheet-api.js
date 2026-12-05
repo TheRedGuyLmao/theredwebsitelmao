@@ -9,6 +9,7 @@
 //   s:<логин>  лист персонажа
 //   f:<логин>  счётчик неудачных попыток входа (живёт 15 минут)
 import { normalize, playerUpdate, playerReopen, playerReset, adminUpdate, forPlayer, summary, blank } from "../seek_and_destroy/sheet/rules.js";
+import { normalizeMap, seedMap } from "../seek_and_destroy/map/maprules.js";
 
 export const GM = "theredguylmao";      // логин мастера (всегда в нижнем регистре)
 export const GM_NAME = "TheRedGuyLmao";  // как имя мастера показывается на странице
@@ -111,6 +112,8 @@ export async function handleApi(request, env, path) {
 
   try {
     if (path === "login" && m === "POST") return login(env, await body());
+    // Сводки ИАБ читают все, даже без входа (страница /seek_and_destroy/news/). Ключ news — список, новые сверху.
+    if (path === "news" && m === "GET") return J((await env.SHEETS.get("news", "json")) || []);
     if (path === "logout" && m === "POST") return J({ ok: true }, 200, { "set-cookie": setCookie("", 0) });
 
     const me = await whoIs(request, env);
@@ -126,6 +129,77 @@ export async function handleApi(request, env, path) {
         // Бесплатный KV даёт 1000 записей в сутки — не пишем, если ничего не поменялось.
         if (!old || JSON.stringify(next) !== JSON.stringify(old)) await write(env, me.login, next);
         return J(forPlayer(next));
+      }
+    }
+
+    // Сводки пишет и удаляет только мастер. Одна публикация — одна запись в KV.
+    if (path === "news" && (m === "POST" || m === "DELETE")) {
+      if (!me.admin) return ERR("Только для мастера", 403);
+      const list = (await env.SHEETS.get("news", "json")) || [];
+      if (m === "POST") {
+        const text = String((await body())?.text ?? "").trim().slice(0, 500);
+        if (!text) return ERR("Пустая сводка");
+        list.unshift({ id: "n" + Date.now().toString(36), n: (list[0]?.n || 0) + 1, text });
+        list.splice(200); // храним 200 последних
+      } else {
+        const id = url.searchParams.get("id"), i = list.findIndex(x => x.id === id);
+        if (i < 0) return ERR("Нет такой сводки", 404);
+        list.splice(i, 1);
+      }
+      await env.SHEETS.put("news", JSON.stringify(list));
+      return J(list);
+    }
+
+    // Карта СверхВселенной: смотрят все, кто вошёл; правит мастер. Хранится одним ключом map.
+    // map.rev — номер сохранённой версии. Ключ mapv хранит его отдельно, чтобы открытые карты
+    // каждые 10 секунд дёшево спрашивали «не поменялось ли» (одно чтение вместо всей карты).
+    // История: map@<rev> — сами версии, mapidx — список последних 20.
+    if (path === "map/history" && m === "GET") {
+      if (!me.admin) return ERR("Только для мастера", 403);
+      return J((await env.SHEETS.get("mapidx", "json")) || []);
+    }
+    if (path === "map/version" && m === "GET") {
+      if (!me.admin) return ERR("Только для мастера", 403);
+      const v = await env.SHEETS.get("map@" + String(url.searchParams.get("rev") || ""), "json");
+      return v ? J({ map: normalizeMap(v) }) : ERR("Такой версии нет", 404);
+    }
+    if (path === "map") {
+      if (m === "GET") {
+        const since = url.searchParams.get("since");
+        if (since && since === await env.SHEETS.get("mapv")) return J({ same: true });
+        const raw = await env.SHEETS.get("map", "json"), map = raw ? normalizeMap(raw) : seedMap();
+        // Кто где стоит: имя и портрет игрока для иконки на планете.
+        const people = {};
+        for (const login of Object.keys(map.at)) {
+          if (!await getUser(env, login)) { delete map.at[login]; continue; }
+          const sh = await read(env, login);
+          people[login] = { name: sh?.name || login, photo: sh?.photo || "" };
+        }
+        // Мастеру — ещё список всех игроков, чтобы расставлять их по планетам.
+        let roster;
+        if (me.admin) {
+          roster = []; let cursor;
+          do {
+            const page = await env.SHEETS.list({ prefix: "u:", cursor });
+            for (const k of page.keys) { const l = k.name.slice(2); if (await getUser(env, l)) roster.push({ login: l, name: (await read(env, l))?.name || "" }); }
+            cursor = page.list_complete ? null : page.cursor;
+          } while (cursor);
+        }
+        return J({ map, people, roster, me: me.login });
+      }
+      if (m === "PUT") {
+        if (!me.admin) return ERR("Только для мастера", 403);
+        const next = normalizeMap(await body());
+        next.rev = String(Date.now());
+        const json = JSON.stringify(next);
+        await env.SHEETS.put("map", json);
+        await env.SHEETS.put("mapv", next.rev);
+        await env.SHEETS.put("map@" + next.rev, json);
+        const idx = (await env.SHEETS.get("mapidx", "json")) || [];
+        idx.unshift({ rev: next.rev, t: Date.now(), n: next.planets.length, s: next.systems.length });
+        for (const old of idx.splice(20)) await env.SHEETS.delete("map@" + old.rev); // храним 20 последних
+        await env.SHEETS.put("mapidx", JSON.stringify(idx));
+        return J({ map: next });
       }
     }
 
