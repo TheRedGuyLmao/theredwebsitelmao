@@ -13,6 +13,35 @@ const STARS = Array.from({ length: 260 }, (_, i) => {
   return `<circle cx="${(r(1) * M.W).toFixed(0)}" cy="${(r(2) * M.H).toFixed(0)}" r="${(0.6 + r(3) * 1.6).toFixed(1)}" opacity="${(0.25 + r(4) * 0.6).toFixed(2)}"/>`;
 }).join("");
 
+// Редактор картинки (как у портрета в чарнике): тянуть — подвинуть, ползунок или колёсико — масштаб.
+// Возвращает картинку W×H или null, если нажали «Отмена».
+function cropDlg(img, W, H) {
+  return new Promise(done => {
+    const ov = document.createElement("div"); ov.className = "mcrop";
+    ov.innerHTML = `<div class="panel" role="dialog" aria-label="Картинка планеты"><h3>Картинка планеты</h3><p class="hint">Тяни картинку, чтобы подвинуть. Ползунок или колёсико мыши — увеличить и уменьшить.</p>
+      <canvas width="${W}" height="${H}"></canvas><label>Масштаб<input type="range" min="1" max="5" step="0.01" value="1"></label>
+      <div class="nav"><button data-c="no">Отмена</button><button class="pri" data-c="ok">Готово</button></div></div>`;
+    document.body.append(ov);
+    const cv = ov.querySelector("canvas"), g = cv.getContext("2d"), range = ov.querySelector("input");
+    const base = Math.max(W / img.width, H / img.height); let zoom = 1, x = (W - img.width * base) / 2, y = (H - img.height * base) / 2;
+    const draw = () => { const s = base * zoom, w = img.width * s, h = img.height * s; x = Math.min(0, Math.max(W - w, x)); y = Math.min(0, Math.max(H - h, y)); g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.drawImage(img, x, y, w, h); };
+    const zoomTo = z => { const s0 = base * zoom, cx = (W / 2 - x) / s0, cy = (H / 2 - y) / s0; zoom = Math.min(5, Math.max(1, z)); const s1 = base * zoom; x = W / 2 - cx * s1; y = H / 2 - cy * s1; range.value = zoom; draw(); };
+    range.addEventListener("input", () => zoomTo(+range.value));
+    cv.addEventListener("wheel", e => { e.preventDefault(); zoomTo(zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+    cv.addEventListener("pointerdown", e => {
+      cv.setPointerCapture(e.pointerId); const k = W / cv.clientWidth; let px = e.clientX, py = e.clientY;
+      const mv = ev => { x += (ev.clientX - px) * k; y += (ev.clientY - py) * k; px = ev.clientX; py = ev.clientY; draw(); };
+      const up = () => { cv.removeEventListener("pointermove", mv); cv.removeEventListener("pointerup", up); cv.removeEventListener("pointercancel", up); };
+      cv.addEventListener("pointermove", mv); cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+    });
+    const close = v => { ov.remove(); removeEventListener("keydown", esc); done(v); };
+    const esc = e => { if (e.key === "Escape") close(null); };
+    addEventListener("keydown", esc);
+    ov.addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (b) close(b.dataset.c === "ok" ? (draw(), cv.toDataURL("image/jpeg", .82)) : null); });
+    draw();
+  });
+}
+
 export function mountMap(root, ctx) {
   // ctx: { load(), save(map), admin, toast(text, bad) }
   let data = null, view = { x: 0, y: 0, w: M.W, h: M.H }, sel = null, edit = false, dirty = false;
@@ -85,7 +114,7 @@ export function mountMap(root, ctx) {
       ${m.systems.map(s => `<g class="sys${sel === s.id ? " sel" : ""}" data-sys="${esc(s.id)}" style="--c:${s.color}">
         <circle cx="${s.x}" cy="${s.y}" r="${s.r}"/><text x="${s.x}" y="${s.y - s.r - 14}">${esc(s.name || s.id)}</text></g>`).join("")}
       ${m.planets.filter(p => p.kind === "station").map(orbit).join("")}
-      ${m.planets.map(p => { const c = sysOf(p.sys)?.color || "#9aa"; return `<g class="pl ${p.kind}${sel === p.id ? " sel" : ""}${here.has(p.id) ? " occ" : ""}${mine === p.id ? " mine" : ""}" data-pl="${esc(p.id)}" transform="translate(${p.x} ${p.y})" style="--c:${c}">
+      ${m.planets.map(p => { const c = p.color || sysOf(p.sys)?.color || "#9aa"; return `<g class="pl ${p.kind}${sel === p.id ? " sel" : ""}${here.has(p.id) ? " occ" : ""}${mine === p.id ? " mine" : ""}" data-pl="${esc(p.id)}" transform="translate(${p.x} ${p.y})" style="--c:${c}">
         ${here.has(p.id) ? `<circle class="here" r="26" filter="url(#mglow)"/><circle class="ring" r="20"/>` : ""}
         ${p.kind === "station" ? `<rect class="body" x="-8" y="-8" width="16" height="16" transform="rotate(45)"/>`
           : p.kind === "moon" ? `<circle class="body" r="7"/>`
@@ -104,6 +133,10 @@ export function mountMap(root, ctx) {
       ${dirty ? `<button data-m="revert">Отменить всё</button><button data-m="save" class="pri">Сохранить карту</button>` : ""}
       <button data-m="hist">История</button>` : `<span class="hint" style="margin:0">Нажми на планету, чтобы узнать о ней больше.</span>`;
   }
+
+  // Выбор цвета: палитра браузера + поле HEX. key — какое поле меняется (data-color="sys" / "pl").
+  const colorField = (key, value, extra = "") => `<div class="mcolor"><input type="color" data-color="${key}" value="${esc(value)}" aria-label="Цвет">
+    <input data-hex="${key}" value="${esc(value)}" maxlength="7" spellcheck="false" aria-label="HEX-код цвета">${extra}</div>`;
 
   /* ---------- карточка справа ---------- */
   function card() {
@@ -137,8 +170,9 @@ export function mountMap(root, ctx) {
       <div class="mform">${f("name", "Название", p.name)}${f("code", "Код", p.code)}
       <label>Что это<select data-mf="kind">${Object.entries(M.KINDS).map(([k, v]) => `<option value="${k}"${p.kind === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
       <label>Система<select data-mf="sys"><option value="">— вне систем —</option>${data.map.systems.map(x => `<option value="${esc(x.id)}"${p.sys === x.id ? " selected" : ""}>${esc(x.name || x.id)}</option>`).join("")}</select></label>
+      <label>Цвет${p.color ? "" : `<small>Сейчас — цвет системы</small>`}</label>${colorField("pl", p.color || sysOf(p.sys)?.color || "#99aaaa", p.color ? `<button data-m="pcolorreset">Как у системы</button>` : "")}
       ${f("desc", "Описание", p.desc, 1)}${f("pop", "Население", p.pop, 1)}
-      <label class="mpic">Картинка${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<input type="file" accept="image/*" data-mimg="1"></label>
+      <label class="mpic">Картинка<small>Тяни и приближай в редакторе после выбора файла</small>${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<input type="file" accept="image/*" data-mimg="1"></label>
       ${p.img ? `<button data-m="delimg">Убрать картинку</button>` : ""}
       <h4>Кто здесь</h4><div class="mwho">${(data.roster || []).map(r => `<label class="chk"><input type="checkbox" data-mwho="${esc(r.login)}"${data.map.at[r.login] === p.id ? " checked" : ""}> ${esc(r.name || r.login)} <small>${esc(r.login)}</small></label>`).join("") || `<p class="hint">Игроков пока нет.</p>`}</div>
       <p class="hint">Тяни планету на карте, чтобы подвинуть. Не забудь «Сохранить карту».</p>
@@ -154,6 +188,7 @@ export function mountMap(root, ctx) {
       <label>Буквы кода<small>2–4 латинские буквы или цифры, например KR. Коды объектов системы не меняются сами.</small><input data-sid="1" value="${esc(s.id)}" maxlength="4"></label>
       <label>Описание<textarea data-sf="desc">${esc(s.desc)}</textarea></label>
       <label>Размер<input type="range" min="80" max="420" step="5" value="${s.r}" data-sf="r"></label>
+      <label>Цвет</label>${colorField("sys", s.color)}
       <div class="swatch">${M.COLORS.map(c => `<button data-m="color" data-c="${c}" style="background:${c}" aria-label="Цвет"${s.color === c ? ' class="on"' : ""}></button>`).join("")}</div>
       <button data-m="addpl">+ Объект в этой системе</button>
       <p class="hint">Тяни круг системы на карте — двигаются и её планеты.</p>
@@ -242,6 +277,7 @@ export function mountMap(root, ctx) {
         }
         case "delsys": m.systems = m.systems.filter(s => s.id !== sel); sel = null; touch(); refresh(); break;
         case "color": sysOf(sel).color = b.dataset.c; touch(); refresh(); break;
+        case "pcolorreset": plOf(sel).color = ""; touch(); refresh(); break;
         case "delimg": plOf(sel).img = ""; touch(); card(); break;
         case "save": { const r = await ctx.save(m); data.map = r.map; settle(); if (hist) hist = await ctx.history(); tools(); refresh(); ctx.toast("Карта сохранена"); break; }
       }
@@ -250,6 +286,15 @@ export function mountMap(root, ctx) {
   root.addEventListener("input", e => {
     const t = e.target, p = sel && plOf(sel), s = sel && sysOf(sel);
     if (t.dataset.mf && p) { p[t.dataset.mf] = t.value; touch(); draw(); if (t.tagName === "SELECT") card(); }
+    else if (t.dataset.color || t.dataset.hex) {
+      const key = t.dataset.color || t.dataset.hex, obj = key === "sys" ? s : p; if (!obj) return;
+      let v = t.value.trim(); if (t.dataset.hex && v && v[0] !== "#") v = "#" + v;
+      if (!M.hexOk(v)) { t.classList.toggle("bad", !!t.dataset.hex); return; }
+      t.classList.remove("bad"); obj.color = v.toLowerCase();
+      // держим палитру и HEX-поле в согласии
+      const twin = root.querySelector(t.dataset.color ? `[data-hex="${key}"]` : `[data-color="${key}"]`); if (twin && twin !== document.activeElement) twin.value = obj.color;
+      touch(); draw();
+    }
     else if (t.dataset.sf && s) { s[t.dataset.sf] = t.dataset.sf === "r" ? +t.value : t.value; touch(); draw(); }
     else if (t.dataset.mb) { data.map.border.r = +t.value; touch(); draw(); }
     else if (t.dataset.sid && s) {
@@ -261,12 +306,10 @@ export function mountMap(root, ctx) {
   root.addEventListener("change", e => {
     const t = e.target; if (!t.dataset.mimg) return;
     const file = t.files[0], p = plOf(sel); if (!file || !p) return;
+    t.value = ""; // ту же картинку можно выбрать снова
     const im = new Image(), u = URL.createObjectURL(file);
-    im.onload = () => { // картинка планеты: 480×300, обрезается по центру
-      const c = document.createElement("canvas"); c.width = 480; c.height = 300;
-      const k = Math.max(480 / im.width, 300 / im.height); c.getContext("2d").drawImage(im, (480 - im.width * k) / 2, (300 - im.height * k) / 2, im.width * k, im.height * k);
-      p.img = c.toDataURL("image/jpeg", .8); URL.revokeObjectURL(u); touch(); card();
-    };
+    im.onload = async () => { URL.revokeObjectURL(u); const pic = await cropDlg(im, 480, 300); if (pic) { p.img = pic; touch(); card(); } };
+    im.onerror = () => ctx.toast("Не удалось открыть картинку", 1);
     im.src = u;
   });
 

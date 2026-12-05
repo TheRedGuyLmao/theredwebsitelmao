@@ -111,6 +111,17 @@ textarea{resize:vertical;min-height:110px;line-height:1.45}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)}
 .chk input{width:auto;min-height:0;margin:0}
 .chk small{color:var(--mute)}
+.mcolor{display:flex;gap:8px;align-items:center;margin-top:-4px}
+.mcolor input[type=color]{width:52px;min-height:44px;padding:3px;margin:0;cursor:pointer}
+.mcolor input[data-hex]{width:7.5em;margin:0;font-family:ui-monospace,Consolas,monospace;text-transform:lowercase}
+.mcolor input.bad{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.mcolor button{min-height:40px;font-size:14px}
+.mcrop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(5,20,22,.6);padding:16px}
+.mcrop .panel{width:min(560px,100%);display:grid;gap:10px}
+.mcrop canvas{width:100%;aspect-ratio:16/10;border-radius:12px;border:2px solid var(--teal);cursor:grab;touch-action:none;background:#000}
+.mcrop canvas:active{cursor:grabbing}
+.mcrop input[type=range]{padding:0;min-height:32px;accent-color:var(--teal)}
+.mcrop .nav{display:flex;justify-content:space-between;gap:10px}
 .swatch{display:flex;gap:6px;flex-wrap:wrap}
 .swatch button{width:30px;min-height:30px;padding:0;border-radius:50%;border:2px solid transparent}
 .swatch button.on{border-color:#fff;box-shadow:0 0 0 2px var(--teal)}

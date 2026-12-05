@@ -13,6 +13,8 @@ export const KINDS = { planet: "Планета", station: "Станция", moon
 
 const str = (v, n) => String(v ?? "").slice(0, n);
 const num = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
+// Цвет — любой HEX вида #1a2b3c.
+export const hexOk = v => /^#[0-9a-f]{6}$/i.test(String(v ?? ""));
 const pic = v => { v = String(v ?? ""); return v.startsWith("data:image/") && v.length <= 200000 ? v : ""; };
 export const uid = p => p + "-" + Math.random().toString(36).slice(2, 9);
 
@@ -55,13 +57,14 @@ export function normalizeMap(o) {
   if (!o || typeof o !== "object" || o.v !== VERSION) o = seedMap(); // старый формат — начинаем с новой стартовой карты
   const systems = (Array.isArray(o.systems) ? o.systems : []).slice(0, 60).map(s => ({
     id: str(s?.id, 12) || uid("s"), name: str(s?.name, 80), x: num(s?.x, 0, W, CX), y: num(s?.y, 0, H, CY),
-    r: num(s?.r, 60, 500, 170), color: COLORS.includes(s?.color) ? s.color : COLORS[0], desc: str(s?.desc, 2000),
+    r: num(s?.r, 60, 500, 170), color: hexOk(s?.color) ? s.color.toLowerCase() : COLORS[0], desc: str(s?.desc, 2000),
   }));
   const sysIds = new Set(systems.map(s => s.id));
   const planets = (Array.isArray(o.planets) ? o.planets : []).slice(0, 400).map(p => ({
     id: str(p?.id, 24) || uid("p"), kind: KINDS[p?.kind] ? p.kind : "planet", code: str(p?.code, 16), name: str(p?.name, 80),
     sys: sysIds.has(p?.sys) ? p.sys : "", x: num(p?.x, 0, W, CX), y: num(p?.y, 0, H, CY),
     desc: str(p?.desc, 2000), pop: str(p?.pop, 600), img: pic(p?.img),
+    color: hexOk(p?.color) ? p.color.toLowerCase() : "", // пусто — цвет своей системы
   }));
   const pIds = new Set(planets.map(p => p.id)), at = {};
   for (const [login, pid] of Object.entries(o.at && typeof o.at === "object" ? o.at : {}).slice(0, 200))
