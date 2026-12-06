@@ -49,7 +49,7 @@ export function seedMap() {
     const a = -Math.PI / 2 + i * Math.PI * 2 / 3;
     planets.push({ id, kind: "station", code, name, sys: "", x: Math.round(CX + Math.cos(a) * border.r), y: Math.round(CY + Math.sin(a) * border.r), desc: "Станция на границе СверхВселенной.", pop: "", img: "" });
   });
-  return { v: VERSION, border, systems, planets, at: {}, news: [] };
+  return { v: VERSION, border, systems, planets, at: {}, links: [], news: [] };
 }
 
 // Приводит присланную карту к правильной форме (сервер не доверяет странице).
@@ -71,5 +71,11 @@ export function normalizeMap(o) {
   for (const [login, pid] of Object.entries(o.at && typeof o.at === "object" ? o.at : {}).slice(0, 200))
     if (pIds.has(pid)) at[str(login, 40)] = pid;
   const news = (Array.isArray(o.news) ? o.news : []).slice(0, 100).map(n => ({ id: str(n?.id, 24) || uid("n"), text: str(n?.text, 300), t: num(n?.t, 0, 9e15, 0) })).filter(n => n.text.trim());
-  return { v: VERSION, rev: str(o.rev, 20), border: { r: num(o.border?.r, 300, 1400, 1080) }, systems, planets, at, news };
+  // Переходы: пары объектов, между которыми можно пройти без транспорта. Без повторов и петель.
+  const seen = new Set(), links = [];
+  for (const l of (Array.isArray(o.links) ? o.links : []).slice(0, 500)) {
+    const a = str(l?.a, 24), b = str(l?.b, 24), key = [a, b].sort().join("|");
+    if (a !== b && pIds.has(a) && pIds.has(b) && !seen.has(key)) { seen.add(key); links.push({ a, b }); }
+  }
+  return { v: VERSION, rev: str(o.rev, 20), border: { r: num(o.border?.r, 300, 1400, 1080) }, systems, planets, at, links, news };
 }

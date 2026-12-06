@@ -62,6 +62,7 @@ export function mountMap(root, ctx) {
   const whoAt = pid => Object.entries(data.map.at).filter(([, p]) => p === pid).map(([l]) => l);
   const person = l => data.people[l] || { name: (data.roster || []).find(r => r.login === l)?.name || l, photo: "" };
   // Каждая правка кладёт прежнее состояние в стопку отмены (набор текста в одном поле — одним шагом).
+  const links = p => data.map.links.filter(l => l.a === p.id || l.b === p.id).map(l => plOf(l.a === p.id ? l.b : l.a)).filter(Boolean);
   const touch = () => {
     const now = JSON.stringify(data.map);
     if (now === base) return;
@@ -118,6 +119,7 @@ export function mountMap(root, ctx) {
       ${m.systems.map(s => `<g class="sys${sel === s.id ? " sel" : ""}" data-sys="${esc(s.id)}" style="--c:${s.color}">
         <circle cx="${s.x}" cy="${s.y}" r="${s.r}"/><text x="${s.x}" y="${s.y - s.r - 14}">${esc(s.name || s.id)}</text></g>`).join("")}
       ${m.planets.map(orbit).join("")}
+      <g class="links">${m.links.map(l => { const a = plOf(l.a), b = plOf(l.b); return a && b ? `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` : ""; }).join("")}</g>
       ${m.planets.map(p => { const c = p.color || (p.kind === "station" ? "#d9e4e8" : p.kind === "moon" ? "#b9c3c7" : sysOf(p.sys)?.color || "#9aa"); return `<g class="pl ${p.kind}${sel === p.id ? " sel" : ""}${here.has(p.id) ? " occ" : ""}${mine === p.id ? " mine" : ""}" data-pl="${esc(p.id)}" transform="translate(${p.x} ${p.y})" style="--c:${c}">
         ${here.has(p.id) ? `<circle class="here" r="26" filter="url(#mglow)"/><circle class="ring" r="20"/>` : ""}
         ${p.kind === "station" ? `<rect class="body" x="-8" y="-8" width="16" height="16" transform="rotate(45)"/>`
@@ -165,6 +167,7 @@ export function mountMap(root, ctx) {
         <h3>${esc(p.name || "Без названия")}</h3><p class="msub">${esc(M.KINDS[p.kind])} · ${esc(p.code || "без кода")}${sys ? ` · система ${esc(sys.name)}` : ""}</p>
         ${type ? `<p class="mtype">${esc(type)}</p>` : ""}${p.desc ? `<p>${esc(p.desc)}</p>` : ""}
         ${p.pop ? `<p class="pop"><b>Население:</b> ${esc(p.pop)}</p>` : ""}
+        ${links(p).length ? `<h4>Переходы</h4><p class="hint" style="margin:0 0 4px">Можно пройти без транспорта:</p><ul class="msys">${links(p).map(q => `<li>→ <button class="lnk" data-m="goto" data-id="${esc(q.id)}">${esc(q.name || "Без названия")}</button> <small>${esc(q.code)}</small></li>`).join("")}</ul>` : ""}
         ${who.length ? `<h4>Здесь сейчас</h4><div class="whos">${icons}</div>` : ""}`;
       return;
     }
@@ -182,6 +185,9 @@ export function mountMap(root, ctx) {
       ${f("desc", "Описание", p.desc, 1)}${f("pop", "Население", p.pop, 1)}
       <label class="mpic">Картинка<small>Тяни и приближай в редакторе после выбора файла</small>${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<input type="file" accept="image/*" data-mimg="1"></label>
       ${p.img ? `<button data-m="delimg">Убрать картинку</button>` : ""}
+      <h4>Переходы</h4><p class="hint" style="margin:0">Переход — путь без транспорта, на карте это линия.</p>
+      ${links(p).map(q => `<div class="row"><span>→ ${esc(q.name || "Без названия")} <small>${esc(q.code)}</small></span><button class="x" data-m="unlink" data-id="${esc(q.id)}" aria-label="Убрать переход">✕</button></div>`).join("")}
+      <label>Добавить переход<select data-mlink="1"><option value="">— выбрать объект —</option>${data.map.planets.filter(q => q.id !== p.id && !links(p).includes(q)).map(q => `<option value="${esc(q.id)}">${esc(q.name || "Без названия")} · ${esc(q.code)}</option>`).join("")}</select></label>
       <h4>Кто здесь</h4><div class="mwho">${(data.roster || []).map(r => `<label class="chk"><input type="checkbox" data-mwho="${esc(r.login)}"${data.map.at[r.login] === p.id ? " checked" : ""}> ${esc(r.name || r.login)} <small>${esc(r.login)}</small></label>`).join("") || `<p class="hint">Игроков пока нет.</p>`}</div>
       <p class="hint">Тяни планету на карте, чтобы подвинуть. Не забудь «Сохранить карту».</p>
       <button class="warn" data-m="delpl">Удалить ${p.kind === "station" ? "станцию" : "планету"}</button></div>`;
@@ -266,6 +272,7 @@ export function mountMap(root, ctx) {
           ctx.toast("Версия загружена. Нажми «Сохранить карту», чтобы игроки её увидели"); break;
         }
         case "goto": sel = b.dataset.id; refresh(); break;
+        case "unlink": data.map.links = data.map.links.filter(l => !((l.a === sel && l.b === b.dataset.id) || (l.b === sel && l.a === b.dataset.id))); touch(); refresh(); break;
         case "edit": edit = !edit; tools(); refresh(); break;
         case "addsys": {
           let id = "", n = 1; do id = "N" + n++; while (sysOf(id));
@@ -309,6 +316,7 @@ export function mountMap(root, ctx) {
       const v = t.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); t.value = v;
       if (v.length >= 2 && !sysOf(v)) { for (const q of data.map.planets) if (q.sys === s.id) q.sys = v; s.id = v; sel = v; touch(); draw(); }
     }
+    else if (t.dataset.mlink && p) { if (t.value) { data.map.links.push({ a: p.id, b: t.value }); touch(); refresh(); } }
     else if (t.dataset.mwho && p) { if (t.checked) data.map.at[t.dataset.mwho] = p.id; else delete data.map.at[t.dataset.mwho]; touch(); draw(); }
   });
   root.addEventListener("change", e => {
