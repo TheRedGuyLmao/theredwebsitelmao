@@ -241,9 +241,11 @@ export const profName = s => classOf(s)?.name || s.prof;
 export const mod = (s, id) => classOf(s)?.mods[id] || 0;
 export const eff = (s, k) => s.attr[k] + (faithOf(s)?.attr === k ? 1 : 0);
 export const cap = (s, id) => s.attr[attrOf(id)] + (s.sig === id ? 1 : 0);
-export const skill = (s, id) => Math.max(0, eff(s, attrOf(id)) + (s.rk[id] || 0) + mod(s, id));
+// Коронный навык даёт +1 к значению (и его предел прокачки тоже на 1 выше — см. cap).
+export const sigBonus = (s, id) => s.sig === id ? 1 : 0;
+export const skill = (s, id) => Math.max(0, eff(s, attrOf(id)) + (s.rk[id] || 0) + mod(s, id) + sigBonus(s, id));
 // Потолок навыка: значение, когда в него вложено максимум очков.
-export const ceil = (s, id) => Math.max(0, eff(s, attrOf(id)) + cap(s, id) + mod(s, id));
+export const ceil = (s, id) => Math.max(0, eff(s, attrOf(id)) + cap(s, id) + mod(s, id) + sigBonus(s, id));
 // Человечность: максимум 100 + 10 за каждое очко Стойкости, импланты её отнимают.
 // Равновесие: максимум 100 + 10 за каждое очко Силы воли, заклинания его отнимают.
 // Цену каждого импланта/заклинания назначает мастер.

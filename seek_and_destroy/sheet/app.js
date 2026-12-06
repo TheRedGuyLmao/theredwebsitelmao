@@ -167,7 +167,7 @@ function attrGrid(m) {
       if (m === "player" && S.sp > 0) ctl = `<button data-act="up" data-id="${id}"${r >= c ? " disabled" : ""} aria-label="Прокачать: ${n}" style="width:38px;padding:0;font-size:18px">+</button>`;
       if (m === "admin") ctl = `<div class="step"><button data-act="ark" data-id="${id}" data-d="-1" aria-label="${n} меньше">−</button><span class="num">${r}</span><button data-act="ark" data-id="${id}" data-d="1" aria-label="${n} больше">+</button></div>`;
       const md = R.mod(S, id), cl = md ? `класс ${md > 0 ? "+" : "−"}${Math.abs(md)}` : "";
-      const note = m === "pick" ? [sig ? "коронный" : "", cl].filter(Boolean).join(" · ") : [sig ? "коронный" : "", `вложено ${r} из ${c}`, cl].filter(Boolean).join(" · ");
+      const note = m === "pick" ? [sig ? "коронный +1" : "", cl].filter(Boolean).join(" · ") : [sig ? "коронный +1" : "", `вложено ${r} из ${c}`, cl].filter(Boolean).join(" · ");
       const tot = m === "pick" ? R.skill(S, id) : `${R.skill(S, id)}<small title="Потолок навыка">/${R.ceil(S, id)}</small>`;
       const inner = `${sig || m === "pick" ? `<span class="star" aria-hidden="true">★</span>` : ""}<span class="sn">${n}${note ? `<small>${note}</small>` : ""}</span>${ctl}<span class="tot">${tot}</span>`;
       return m === "pick"
@@ -299,7 +299,10 @@ function packDlg() {
 }
 const packSel = () => { const c = R.classOf(S); return c?.packs ? `<label>Набор снаряжения<select data-k="pack">${opt("", "Не выбран", S.pack)}${c.packs.map(p => opt(p.id, p.name, S.pack)).join("")}</select></label>` : ""; };
 // Что класс даёт бесплатно на выбор — игрок просит мастера, мастер добавляет.
-const freeNote = (k, c) => c?.[k] ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${c[k]} ${k === "imp" ? pl(c[k], ["имплант", "импланта", "имплантов"]) : pl(c[k], ["заклинание", "заклинания", "заклинаний"])} на выбор бесплатно, добавляет мастер. Больше — за кредиты.</p>`
+// Подсказка о бесплатных имплантах/заклинаниях класса пропадает, когда они уже выданы.
+const given = k => S[k].filter(x => x.n.trim() || x.d.trim()).length;
+const freeLeft = (k, c) => c?.[k] ? given(k) < c[k] : c?.any ? given("imp") + given("spl") < c.any : false;
+const freeNote = (k, c) => !freeLeft(k, c) ? "" : c?.[k] ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${c[k]} ${k === "imp" ? pl(c[k], ["имплант", "импланта", "имплантов"]) : pl(c[k], ["заклинание", "заклинания", "заклинаний"])} на выбор бесплатно, добавляет мастер. Больше — за кредиты.</p>`
   : c?.any ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${picksText(c)} бесплатно — одно из двух, добавляет мастер. Больше — за кредиты.</p>` : "";
 const STEP = [
   () => `<h2 class="stepH">Кто ты?</h2><p class="hint">Основное из досье. После регистрации эти данные меняет только мастер.</p>
@@ -319,7 +322,7 @@ const STEP = [
   },
   () => `<h2 class="stepH">Во что ты веришь?</h2><p class="hint">Вера даёт постоянный пассивный бонус +1 к одной характеристике. Выбрать можно любую, но после регистрации сменить её сможет только мастер.</p>
     <div class="faiths">${R.FAITHS.map(f => `<button class="fc${S.faith === f.id ? " on" : ""}" data-act="faith" data-f="${f.id}" aria-pressed="${S.faith === f.id}"><b>${f.name}</b><em>${f.perk}: +1 ${short(f.attr)}</em><span>${f.text}</span></button>`).join("")}</div>`,
-  () => `<h2 class="stepH">Коронный навык</h2><p class="hint">Твоя специальность. Его предел прокачки на 1 выше, чем у остальных. Числа справа — значения навыков с учётом характеристик и веры (бонусы класса добавятся на следующем шаге).</p>${attrGrid("pick")}`,
+  () => `<h2 class="stepH">Коронный навык</h2><p class="hint">Твоя специальность. Он сразу получает +1 к значению, и его предел прокачки на 1 выше, чем у остальных. Числа справа — значения навыков с учётом характеристик и веры (бонусы класса добавятся на следующем шаге).</p>${attrGrid("pick")}`,
   () => {
     const c = R.classOf(S);
     return `<h2 class="stepH">Кто ты по жизни?</h2><p class="hint">Класс даёт постоянные прибавки и штрафы к навыкам и стартовое снаряжение. После регистрации сменить его сможет только мастер.</p>
