@@ -497,7 +497,7 @@ function cropDraw() {
   const c = $("#crop"); if (!c || !crop) return;
   const { W, H } = crop, s = crop.base * crop.zoom, w = crop.img.width * s, h = crop.img.height * s;
   crop.x = Math.min(0, Math.max(W - w, crop.x)); crop.y = Math.min(0, Math.max(H - h, crop.y)); // рамка всегда заполнена
-  const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const g = c.getContext("2d"); if (crop.target) g.clearRect(0, 0, W, H); else { g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
   g.drawImage(crop.img, crop.x, crop.y, w, h);
 }
 function cropZoom(z) {
@@ -566,7 +566,7 @@ document.addEventListener("click", async e => {
       case "pick": S.planet = b.dataset.c; draftSoon(); if (S.planet === R.OTHER) planetDlg(); else $("#dlg").close(); break;
       case "dclose": crop = null; $("#dlg").close(); break;
       case "cropok": case "photorm": {
-        const t = crop?.target, pic = a === "photorm" ? "" : (cropDraw(), $("#crop").toDataURL("image/jpeg", t ? .8 : .85));
+        const t = crop?.target, pic = a === "photorm" ? "" : (cropDraw(), (t ? $("#crop").toDataURL("image/png") : $("#crop").toDataURL("image/jpeg", .85)));
         if (t) S[t.k][t.i].p = pic; else S.photo = pic;
         crop = null;
         if (mode === "wiz") draftSoon(); else dirty = true;

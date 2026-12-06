@@ -8,9 +8,9 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const initials = n => String(n || "?").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
 
 // Звёзды на фоне: всегда одни и те же (псевдослучайные от номера).
-const STARS = Array.from({ length: 260 }, (_, i) => {
+const STARS = Array.from({ length: 1500 }, (_, i) => { // ~столько же на единицу площади, как раньше, но на всей области
   const r = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-  return `<circle cx="${(r(1) * M.W).toFixed(0)}" cy="${(r(2) * M.H).toFixed(0)}" r="${(0.6 + r(3) * 1.6).toFixed(1)}" opacity="${(0.25 + r(4) * 0.6).toFixed(2)}"/>`;
+  return `<circle cx="${((r(1) * 2.4 - 0.7) * M.W).toFixed(0)}" cy="${((r(2) * 2.4 - 0.7) * M.H).toFixed(0)}" r="${(0.6 + r(3) * 1.6).toFixed(1)}" opacity="${(0.25 + r(4) * 0.6).toFixed(2)}"/>`;
 }).join("");
 
 // Редактор картинки (как у портрета в чарнике): тянуть — подвинуть, ползунок или колёсико — масштаб.
@@ -76,7 +76,7 @@ export function mountMap(root, ctx) {
   function apply() { fitAspect(); svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); }
   function zoomAt(f, cx, cy) {
     const w = Math.min(M.W * 1.6, Math.max(180, view.w * f)), k = w / view.w;
-    view.x = cx - (cx - view.x) * k; view.y = cy - (cy - view.y) * k; view.w = w; apply();
+    view.x = cx - (cx - view.x) * k; view.y = cy - (cy - view.y) * k; view.w = w; view.h *= k; apply();
   }
   function toMap(ev) { const r = svg.getBoundingClientRect(); return { x: view.x + (ev.clientX - r.left) / r.width * view.w, y: view.y + (ev.clientY - r.top) / r.height * view.h }; }
   // «Вся карта»: в центре Аббра-Джонс, СверхВселенная целиком (с надписью «ФРОНТИР») вписана в окно.
@@ -90,6 +90,17 @@ export function mountMap(root, ctx) {
   }
 
   /* ---------- отрисовка ---------- */
+  // Вокруг чего вращается объект. Выбранная цель — всегда; «сама»: станции и луны кружат
+  // вокруг ближайшей планеты, если стоят рядом (ближе ORBIT_MAX); планеты сами орбит не рисуют.
+  const ORBIT_MAX = 200;
+  function orbitOf(p) {
+    if (p.orbit === "none") return null;
+    if (p.orbit) return plOf(p.orbit) || null;
+    if (p.kind !== "station" && p.kind !== "moon") return null;
+    const d = q => Math.hypot(q.x - p.x, q.y - p.y);
+    const near = data.map.planets.filter(q => q !== p && (q.kind === "planet" || (p.kind === "station" && q.kind === "moon"))).sort((a, b) => d(a) - d(b))[0];
+    return near && d(near) <= ORBIT_MAX ? near : null;
+  }
   // «ФРОНТИР» по кругу снаружи границы СверхВселенной: слово повторяется вдоль всего кольца.
   function frontier(r) {
     const R = r + 46, cx = M.W / 2, cy = M.H / 2, n = Math.max(4, Math.floor(2 * Math.PI * R / 330));
@@ -98,14 +109,7 @@ export function mountMap(root, ctx) {
   }
   function draw() {
     const m = data.map, here = new Set(Object.values(m.at)), mine = m.at[data.me];
-    // Станция кружит вокруг ближайшей планеты (или луны), если стоит рядом с ней — ближе ORBIT_MAX.
-    // Станции вдали от планет (например, на границе) орбит не рисуют.
-    const ORBIT_MAX = 200;
-    const orbit = p => {
-      const d = q => Math.hypot(q.x - p.x, q.y - p.y);
-      const near = m.planets.filter(q => q !== p && (q.kind === "planet" || q.kind === "moon")).sort((a, b) => d(a) - d(b))[0];
-      return near && d(near) <= ORBIT_MAX ? `<circle class="orbit" cx="${near.x}" cy="${near.y}" r="${d(near).toFixed(0)}"/>` : "";
-    };
+    const orbit = p => { const t = orbitOf(p); return t ? `<circle class="orbit" cx="${t.x}" cy="${t.y}" r="${Math.hypot(t.x - p.x, t.y - p.y).toFixed(0)}"/>` : ""; };
     svg.innerHTML = `<defs><filter id="mglow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="7"/></filter></defs>
       <g class="stars">${STARS}</g>
       <circle class="border" cx="${M.W / 2}" cy="${M.H / 2}" r="${m.border.r}"/>
@@ -113,8 +117,8 @@ export function mountMap(root, ctx) {
       ${frontier(m.border.r)}
       ${m.systems.map(s => `<g class="sys${sel === s.id ? " sel" : ""}" data-sys="${esc(s.id)}" style="--c:${s.color}">
         <circle cx="${s.x}" cy="${s.y}" r="${s.r}"/><text x="${s.x}" y="${s.y - s.r - 14}">${esc(s.name || s.id)}</text></g>`).join("")}
-      ${m.planets.filter(p => p.kind === "station").map(orbit).join("")}
-      ${m.planets.map(p => { const c = p.color || sysOf(p.sys)?.color || "#9aa"; return `<g class="pl ${p.kind}${sel === p.id ? " sel" : ""}${here.has(p.id) ? " occ" : ""}${mine === p.id ? " mine" : ""}" data-pl="${esc(p.id)}" transform="translate(${p.x} ${p.y})" style="--c:${c}">
+      ${m.planets.map(orbit).join("")}
+      ${m.planets.map(p => { const c = p.color || (p.kind === "station" ? "#d9e4e8" : p.kind === "moon" ? "#b9c3c7" : sysOf(p.sys)?.color || "#9aa"); return `<g class="pl ${p.kind}${sel === p.id ? " sel" : ""}${here.has(p.id) ? " occ" : ""}${mine === p.id ? " mine" : ""}" data-pl="${esc(p.id)}" transform="translate(${p.x} ${p.y})" style="--c:${c}">
         ${here.has(p.id) ? `<circle class="here" r="26" filter="url(#mglow)"/><circle class="ring" r="20"/>` : ""}
         ${p.kind === "station" ? `<rect class="body" x="-8" y="-8" width="16" height="16" transform="rotate(45)"/>`
           : p.kind === "moon" ? `<circle class="body" r="7"/>`
@@ -169,8 +173,12 @@ export function mountMap(root, ctx) {
     box.innerHTML = `<button class="x mclose" data-m="close" aria-label="Закрыть">✕</button><h3>Правка: ${esc(p.name || "без названия")}</h3>
       <div class="mform">${f("name", "Название", p.name)}${f("code", "Код", p.code)}
       <label>Что это<select data-mf="kind">${Object.entries(M.KINDS).map(([k, v]) => `<option value="${k}"${p.kind === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label>Орбита<select data-mf="orbit"><option value=""${p.orbit ? "" : " selected"}>Сама${p.kind === "station" || p.kind === "moon" ? " (ближайшая планета)" : " (без орбиты)"}</option>
+        <option value="none"${p.orbit === "none" ? " selected" : ""}>Без орбиты</option>
+        ${data.map.planets.filter(q => q.id !== p.id).map(q => `<option value="${esc(q.id)}"${p.orbit === q.id ? " selected" : ""}>Вокруг: ${esc(q.name || "Без названия")}</option>`).join("")}</select></label>
       <label>Система<select data-mf="sys"><option value="">— вне систем —</option>${data.map.systems.map(x => `<option value="${esc(x.id)}"${p.sys === x.id ? " selected" : ""}>${esc(x.name || x.id)}</option>`).join("")}</select></label>
-      <label>Цвет${p.color ? "" : `<small>Сейчас — цвет системы</small>`}</label>${colorField("pl", p.color || sysOf(p.sys)?.color || "#99aaaa", p.color ? `<button data-m="pcolorreset">Как у системы</button>` : "")}
+      ${(() => { const light = p.kind === "station" ? "#d9e4e8" : p.kind === "moon" ? "#b9c3c7" : "", def = light || sysOf(p.sys)?.color || "#99aaaa";
+        return `<label>Цвет${p.color ? "" : `<small>Сейчас — ${light ? "светлый по умолчанию" : "цвет системы"}</small>`}</label>${colorField("pl", p.color || def, p.color ? `<button data-m="pcolorreset">${light ? "По умолчанию" : "Как у системы"}</button>` : "")}`; })()}
       ${f("desc", "Описание", p.desc, 1)}${f("pop", "Население", p.pop, 1)}
       <label class="mpic">Картинка<small>Тяни и приближай в редакторе после выбора файла</small>${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<input type="file" accept="image/*" data-mimg="1"></label>
       ${p.img ? `<button data-m="delimg">Убрать картинку</button>` : ""}

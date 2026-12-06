@@ -212,7 +212,7 @@ export function normalize(o) {
   for (const x of SKILLS) { const r = int(o.rk?.[x.id], 0, 20, 0); if (r) s.rk[x.id] = r; }
   const list = v => Array.isArray(v) ? v.slice(0, 200) : [];
   // Маленькое фото у вещи/оружия/импланта/заклинания: только картинка, не больше ~90 КБ.
-  const pic = v => { v = String(v ?? ""); return v.startsWith("data:image/") && v.length <= 120000 ? v : ""; };
+  const pic = v => { v = String(v ?? ""); return v.startsWith("data:image/") && v.length <= 220000 ? v : ""; }; // ~160 КБ: PNG с прозрачностью весит больше JPEG
   // t — значок, выбранный вручную (пусто — подбирается сам по названию).
   const thing = x => typeof x === "string" ? { n: x.slice(0, 300), d: "", p: "", t: "" } // старые листы: предмет был просто строкой
     : { n: String(x?.n ?? "").slice(0, 300), d: String(x?.d ?? "").slice(0, 600), p: pic(x?.p), t: ICON_IDS.includes(x?.t) ? x.t : "" };

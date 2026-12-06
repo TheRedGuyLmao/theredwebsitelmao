@@ -64,6 +64,7 @@ export function normalizeMap(o) {
     id: str(p?.id, 24) || uid("p"), kind: KINDS[p?.kind] ? p.kind : "planet", code: str(p?.code, 16), name: str(p?.name, 80),
     sys: sysIds.has(p?.sys) ? p.sys : "", x: num(p?.x, 0, W, CX), y: num(p?.y, 0, H, CY),
     desc: str(p?.desc, 2000), pop: str(p?.pop, 600), img: pic(p?.img),
+    orbit: str(p?.orbit, 24), // вокруг чего вращается: "" — сам (ближайшая планета), "none" — без орбиты, иначе id объекта
     color: hexOk(p?.color) ? p.color.toLowerCase() : "", // пусто — цвет своей системы
   }));
   const pIds = new Set(planets.map(p => p.id)), at = {};
