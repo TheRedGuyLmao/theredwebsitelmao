@@ -398,10 +398,12 @@ const STEP = [
   () => {
     const e = R.creationErrors(S);
     return `<h2 class="stepH">Проверка</h2>${e.length
-      ? `<div class="errs">${e.map(x => `<p>${esc(x)}</p>`).join("")}</div>`
+      ? `<p class="hint">Чтобы зарегистрироваться, осталось заполнить. Нажми на строку — откроется нужный шаг.</p><div class="errs">${e.map(x => `<p><button class="lnk" data-act="go" data-i="${errStep(x)}">${esc(x)}</button> <small>→ ${STEPS[errStep(x)]}</small></p>`).join("")}</div>`
       : `<p class="hint">Всё готово. После регистрации характеристики, вера, класс и коронный навык будут заморожены, а данные досье будет менять только мастер. Стартовое снаряжение класса появится в инвентаре.</p>`}`;
   },
 ];
+// На каком шаге чинить ошибку из «Проверки».
+const errStep = x => /имя|Дата|планет/i.test(x) ? 0 : /очков характеристик|: от /.test(x) ? 2 : /вера/.test(x) ? 3 : /коронный/.test(x) ? 4 : /класс|набор/i.test(x) ? 5 : 0;
 function wizView() {
   const last = step === STEPS.length - 1;
   return `<div class="panel"><div class="steps">${STEPS.map((t, i) => `<button data-act="go" data-i="${i}" class="${i === step ? "cur" : i < step ? "done" : ""}"${i === step ? ' aria-current="step"' : ""}>${t}</button>`).join("")}</div>
@@ -616,14 +618,8 @@ document.addEventListener("click", async e => {
       case "role": API.setRole(b.dataset.r); ME = await API.me(); header(); await home(); scrollTo(0, 0); break;
       case "reset": API.reset(); ME = await API.me(); header(); await home(); toast("Демо сброшено"); break;
       case "go": {
+        // По шагам можно ходить свободно; что не заполнено — покажет «Проверка», и без этого не зарегистрироваться.
         const i = +b.dataset.i; if (i < 0 || i >= STEPS.length) return;
-        const bad = R.basicsErrors(S);
-        if (i > 0 && bad.length) {
-          step = 0; render(); scrollTo(0, 0);
-          $("#app .stepH").insertAdjacentHTML("afterend", `<div class="errs">${bad.map(x => `<p>${esc(x)}</p>`).join("")}</div>`);
-          if (bad.some(x => x.startsWith("Дата"))) $('#app [data-k="dob"]').classList.add("bad");
-          return toast("Сначала исправь досье", 1);
-        }
         step = i; render(); scrollTo(0, 0); draft(); break; }
       case "attr": { const k = b.dataset.k, v = S.attr[k] + d; if (v < R.MIN || v > R.MAX || (d > 0 && R.spent(S) >= R.POOL)) return; S.attr[k] = v; render(); draftSoon(); break; }
       case "pdlg": planetDlg(); break;
