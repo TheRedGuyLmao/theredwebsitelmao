@@ -9,7 +9,7 @@
 //   s:<логин>  лист персонажа
 //   f:<логин>  счётчик неудачных попыток входа (живёт 15 минут)
 import { normalize, playerUpdate, playerReopen, playerReset, adminUpdate, forPlayer, summary, blank } from "../seek_and_destroy/sheet/rules.js";
-import { normalizeMap, seedMap } from "../seek_and_destroy/map/maprules.js";
+import { normalizeMap, seedMap, setHold } from "../seek_and_destroy/map/maprules.js";
 
 export const GM = "theredguylmao";      // логин мастера (всегда в нижнем регистре)
 export const GM_NAME = "TheRedGuyLmao";  // как имя мастера показывается на странице
@@ -157,6 +157,16 @@ export async function handleApi(request, env, path) {
     if (path === "map/history" && m === "GET") {
       if (!me.admin) return ERR("Только для мастера", 403);
       return J((await env.SHEETS.get("mapidx", "json")) || []);
+    }
+    // Трюм корабля: игрок, который на борту, меняет вещи сам. 2 записи KV, в историю карты не попадает.
+    if (path === "map/hold" && m === "PUT") {
+      let next;
+      try { next = setHold((await env.SHEETS.get("map", "json")) || seedMap(), String(url.searchParams.get("id") || ""), (await body())?.inv, me.login, me.admin); }
+      catch (e) { return ERR(e.message, 403); }
+      next.rev = String(Date.now());
+      await env.SHEETS.put("map", JSON.stringify(next));
+      await env.SHEETS.put("mapv", next.rev);
+      return J({ map: next });
     }
     if (path === "map/version" && m === "GET") {
       if (!me.admin) return ERR("Только для мастера", 403);

@@ -1,6 +1,6 @@
 // Карта СверхВселенной. Этот файл используют и страница, и сервер.
 // Карта хранится целиком одним объектом: системы, планеты (и станции), где стоят игроки, сводки.
-import { PLANETS, OTHER } from "../sheet/rules.js";
+import { PLANETS, OTHER, ICON_IDS } from "../sheet/rules.js";
 
 export const W = 3200, H = 2800;          // размер карты в условных единицах
 export const VERSION = 2;                   // карта старого формата заменяется новой стартовой
@@ -9,13 +9,16 @@ const CX = W / 2, CY = H / 2;               // центр — Аббра-Джо�
 // Цвета для систем (мастер может выбрать любой из них).
 export const COLORS = ["#3fb6b0", "#7a8cff", "#b07aff", "#ff8a5c", "#e6c34a", "#5fd38a", "#ff6b9a", "#6ec6ff", "#c9c9c9"];
 // Чем бывает объект на карте.
-export const KINDS = { planet: "Планета", station: "Станция", moon: "Луна", anomaly: "Аномалия" };
+export const KINDS = { planet: "Планета", station: "Станция", moon: "Луна", anomaly: "Аномалия", ship: "Корабль" };
 
 const str = (v, n) => String(v ?? "").slice(0, n);
 const num = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
 // Цвет — любой HEX вида #1a2b3c.
 export const hexOk = v => /^#[0-9a-f]{6}$/i.test(String(v ?? ""));
 const pic = v => { v = String(v ?? ""); return v.startsWith("data:image/") && v.length <= 200000 ? v : ""; };
+// Вещь в трюме корабля — как в чарнике: название, описание, фото, значок.
+const holdItem = x => ({ n: str(x?.n, 300), d: str(x?.d, 600), p: (v => v.startsWith("data:image/") && v.length <= 220000 ? v : "")(String(x?.p ?? "")), t: ICON_IDS.includes(x?.t) ? x.t : "" });
+const holdList = v => (Array.isArray(v) ? v : []).slice(0, 60).map(holdItem);
 export const uid = p => p + "-" + Math.random().toString(36).slice(2, 9);
 
 // Стартовая карта: 7 систем внутри белой границы СверхВселенной, известные планеты из чарника,
@@ -52,6 +55,15 @@ export function seedMap() {
   return { v: VERSION, border, systems, planets, at: {}, links: [], news: [] };
 }
 
+// Трюм корабля меняют те, кто на борту (или мастер). Меняется только трюм, остальная карта — как была.
+export function setHold(map, id, inv, login, admin) {
+  const m = normalizeMap(map), p = m.planets.find(q => q.id === id);
+  if (!p || p.kind !== "ship") throw new Error("Нет такого корабля");
+  if (!admin && m.at[login] !== id) throw new Error("Трюм меняют только те, кто на борту");
+  p.inv = holdList(inv);
+  return m;
+}
+
 // Приводит присланную карту к правильной форме (сервер не доверяет странице).
 export function normalizeMap(o) {
   if (!o || typeof o !== "object" || o.v !== VERSION) o = seedMap(); // старый формат — начинаем с новой стартовой карты
@@ -68,6 +80,15 @@ export function normalizeMap(o) {
     color: hexOk(p?.color) ? p.color.toLowerCase() : "", // пусто — цвет своей системы
   }));
   const pIds = new Set(planets.map(p => p.id)), at = {};
+  // Корабль: маршрут (откуда → куда, t — сколько пройдено, 0…1) и свой трюм — вещи как в чарнике.
+  const src = Array.isArray(o.planets) ? o.planets : [];
+  planets.forEach((p, i) => {
+    if (p.kind !== "ship") return;
+    const q = src[i] || {}, end = v => { v = str(v, 24); return v !== p.id && pIds.has(v) && planets.find(x => x.id === v).kind !== "ship" ? v : ""; };
+    p.from = end(q.from); p.to = end(q.to); if (p.from === p.to) p.to = "";
+    p.t = num(q.t, 0, 1, 0);
+    p.inv = holdList(q.inv);
+  });
   for (const [login, pid] of Object.entries(o.at && typeof o.at === "object" ? o.at : {}).slice(0, 200))
     if (pIds.has(pid)) at[str(login, 40)] = pid;
   const news = (Array.isArray(o.news) ? o.news : []).slice(0, 100).map(n => ({ id: str(n?.id, 24) || uid("n"), text: str(n?.text, 300), t: num(n?.t, 0, 9e15, 0) })).filter(n => n.text.trim());

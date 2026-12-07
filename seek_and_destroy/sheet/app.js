@@ -181,16 +181,86 @@ function idCard(m) {
   const A = m === "admin", f = R.faithOf(S), h = R.humanity(S), cn = R.connection(S);
   const fact = (l, v) => `<div><dt>${l}</dt><dd>${esc(v || "—")}</dd></div>`;
   const top = A
-    ? `<div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${S.planet === R.OTHER ? fld("pname") + fld("pcode") + fld("pdesc", "wide") : ""}${fld("race")}${clsSel()}${packSel()}${fld("h")}${fld("w")}${faithSel()}${sigSel()}${num("cr", "Кредиты")}${num("sp", "Очки навыков")}</div>`
+    ? `<div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${S.planet === R.OTHER ? fld("pname") + fld("pcode") + fld("pdesc", "wide") : ""}${fld("race")}${clsSel()}${packSel()}${fld("h")}${fld("w")}${faithSel()}${sigSel()}${num("sp", "Очки навыков")}</div>`
     : `<h2 class="nm">${esc(S.name || "Без имени")}</h2><p class="sub">${esc([S.race, R.profName(S), S.sex].filter(Boolean).join(" · ") || "—")}</p>
        <dl class="facts">${fact("Дата рождения", S.dob && (R.age(S.dob) !== null ? `${S.dob} · ${R.ageText(R.age(S.dob))}` : S.dob))}${fact("Планета", `${R.planetName(S)} · ${R.planetCode(S)}`)}${fact("Рост", S.h && S.h + " см")}${fact("Вес", S.w && S.w + " кг")}${fact("Вера", f ? `${f.name}: ${f.perk}, +1 ${short(f.attr)}` : "")}</dl>`;
   return `<section class="panel idc">${photo(m !== "view")}<div>${top}</div>
     <div class="strip">
       <div class="big"><small>Федеральный номер</small><span id="fid">${esc(R.fid(S))}</span></div>
       <div class="meters">${meter("hum", "Человечность", h, R.humanityMax(S), "Стойкость")}${meter("con", "Равновесие", cn, R.connectionMax(S), "Сила воли")}</div>
-      <div class="big"><small>Кредиты</small>${m === "player" ? `<input class="crin" data-k="cr" data-n="1" inputmode="numeric" value="${esc(S.cr)}" aria-label="Кредиты">` : esc(S.cr)}</div>
       <div class="big${S.sp ? " acc" : ""}"><small>Очки навыков</small>${S.sp}${A ? ` <button data-act="givesp" style="min-height:34px;padding:0 10px;font-size:14px">+1 очко</button>` : ""}</div>
-    </div>${balanceBox()}</section>`;
+    </div>${walletRow(m)}${balanceBox()}</section>`;
+}
+
+// Кошелёк: другие валюты (видны, когда их выдал мастер), всё в пересчёте на кредиты и конвертер.
+const fmt = v => (Math.round(v * 100) / 100).toLocaleString("ru-RU");
+function walletRow(m) {
+  const A = m === "admin", ed = m !== "view", w = S.wal || {};
+  const n = (k, v, lbl) => ed ? `<input class="win" data-w="${k}" inputmode="numeric" value="${esc(v)}" aria-label="${esc(lbl)}">` : `<b>${esc(v)}</b>`;
+  const chip = (id, body) => { const c = R.curOf(id); return `<div class="wcur"><span class="sign">${c.sign}</span><small>${c.name}</small>${body}${A ? `<button class="x" data-act="wdel" data-c="${id}" aria-label="Забрать валюту «${c.name}»">✕</button>` : ""}</div>`; };
+  // Кредиты есть у всех — первое окошко, без ✕.
+  const crChip = `<div class="wcur"><span class="sign">¤</span><small>Кредиты</small>${ed ? `<input class="win" data-k="cr" data-n="1" inputmode="numeric" value="${esc(S.cr)}" aria-label="Кредиты">` : `<b>${esc(S.cr)}</b>`}</div>`;
+  const chips = ["rl", "mn", "eu"].filter(id => id in w).map(id => id === "mn"
+    ? chip("mn", `<span class="coins">${R.COINS.map(([k, name, short]) => `<label>${n("mn." + k, w.mn[k], name)}<span>${short}</span></label>`).join("")}</span>`)
+    : chip(id, n(id, w[id], R.curOf(id).name)));
+  const add = A ? R.CURRENCIES.filter(c => c.id !== "cr" && !(c.id in w)) : [];
+  return `<div class="wallet">${crChip}${chips.join("")}
+    ${add.length ? `<select class="wadd" data-wadd="1" aria-label="Выдать валюту"><option value="">+ Выдать валюту</option>${add.map(c => `<option value="${c.id}">${c.sign} ${c.name}</option>`).join("")}</select>` : ""}
+    ${chips.length ? `<div class="wtot"><small>Всё в кредитах</small><b id="wtot">≈ ${fmt(R.walletCredits(S))} ¤</b></div>` : ""}
+    ${A ? `<label class="chk wxch" title="Обменять валюту можно не везде — выключи, и у игрока не будет кнопки обмена"><input type="checkbox" data-xch="1"${S.xch ? " checked" : ""}> Обмен у игрока</label>` : ""}
+    ${A || S.xch ? `<button class="sm" data-act="conv" data-ed="${ed ? 1 : ""}" data-a="${A ? 1 : ""}">⇄ ${ed ? "Обмен валют" : "Конвертер валют"}</button>` : ""}</div>`;
+}
+// Конвертер и обмен: «из» какой валюты, сколько, «в» какую. В листе с правом правки — кнопка «Обменять»:
+// сумма снимается со счёта игрока, результат (округлённый вниз до целых) добавляется к другой валюте.
+// Монеты Альмадэра при обмене считаются в медных и раскладываются заново (размен сам).
+const UNITS = [["cr", "¤ Кредиты", "cr", 1], ["rl", "✤ Реалы", "rl", 1], ["eu", "€$ Евродоллары", "eu", 1], ["au", "✾ Золотые", "mn", 625], ["ag", "✾ Серебряные", "mn", 25], ["cu", "✾ Медные", "mn", 1]];
+let cv = { u: "cr", n: 100, to: "rl", ed: false, A: false };
+const has = id => id === "cr" || id in (S?.wal || {});
+const balOf = id => id === "cr" ? S.cr : id === "mn" ? R.copper(S.wal.mn) : S.wal[id];
+const balText = (id, v) => id === "mn" ? R.coinsText(v) : `${fmt(v)} ${R.curOf(id).sign}`;
+function setBal(id, v) {
+  if (id === "cr") S.cr = v; else if (id === "mn") S.wal.mn = R.splitCoins(v); else S.wal[id] = v;
+}
+// Что получится: { from, base (в единицах счёта: у монет — медные), got (целые единицы цели), err }
+function cvCalc() {
+  const u = UNITS.find(x => x[0] === cv.u), from = u[2], base = cv.n * u[3];
+  const exact = R.fromCredits(cv.to, R.toCredits(from, base)), got = Math.floor(exact + 1e-9);
+  let err = "";
+  if (!cv.ed) err = "-";
+  else if (from === cv.to) err = "Выбери две разные валюты";
+  else if (!(cv.n > 0)) err = "Впиши сумму больше нуля";
+  else if (!has(from)) err = `У игрока нет валюты «${R.curOf(from).name}»`;
+  else if (!has(cv.to) && !cv.A) err = `Валюту «${R.curOf(cv.to).name}» выдаёт мастер`;
+  else if (base > balOf(from)) err = `Не хватает: на счету ${balText(from, balOf(from))}`;
+  else if (got <= 0) err = "Слишком мало — после обмена выйдет 0";
+  return { from, base, exact, got, err };
+}
+function convOut() {
+  const c = cvCalc(), cr = R.toCredits(c.from, c.base), to = R.curOf(cv.to);
+  const res = `<div class="cvres"><small>Получится</small><b>${cv.to === "mn" ? R.coinsText(c.got) : `${fmt(c.exact)} ${to.sign}`}</b>
+    ${cv.to !== "mn" && c.exact !== c.got ? `<small>На счёт попадёт целое: ${fmt(c.got)} ${to.sign}</small>` : ""}</div>`;
+  const acc = cv.ed && c.from !== cv.to && (has(c.from) || has(cv.to)) ? `<div class="cvacc">
+    ${has(c.from) ? `<div><small>${R.curOf(c.from).name}</small>${balText(c.from, balOf(c.from))} → <b>${balText(c.from, balOf(c.from) - c.base)}</b></div>` : ""}
+    <div><small>${to.name}</small>${has(cv.to) ? balText(cv.to, balOf(cv.to)) : "нет"} → <b>${balText(cv.to, (has(cv.to) ? balOf(cv.to) : 0) + c.got)}</b></div></div>` : "";
+  const err = c.err && c.err !== "-" ? `<p class="cverr">${esc(c.err)}</p>` : "";
+  const all = R.CURRENCIES.map(x => { const v = R.fromCredits(x.id, cr);
+    return `<div class="crow"><span class="sign">${x.sign}</span><span>${x.name}</span><b>${x.id === "mn" ? `${R.coinsText(v)}${v >= 25 ? `<small>${fmt(v)} мед.</small>` : ""}` : fmt(v)}</b></div>`; }).join("");
+  return res + acc + err + `<details class="cvall"><summary>Эта сумма во всех валютах</summary>${all}</details>`;
+}
+function cvRefresh() {
+  const o = $("#cvout"); if (!o) return;
+  const open = o.querySelector("details")?.open; o.innerHTML = convOut(); if (open) o.querySelector("details").open = true;
+  const b = $("#cvdo"); if (b) b.disabled = !!cvCalc().err;
+}
+function convDlg(ed, A) {
+  cv.ed = ed; cv.A = A;
+  const tos = R.CURRENCIES.filter(c => !ed || A || has(c.id));
+  if (!tos.some(c => c.id === cv.to)) cv.to = tos.find(c => c.id !== UNITS.find(x => x[0] === cv.u)[2])?.id || "cr";
+  dialog(`<h2 class="stepH">${ed ? "Обмен валют" : "Конвертер валют"}</h2><p class="hint">1 ¤ = 0,5 ✤ = 20 медных ✾ = 10 €$. 25 медных = 1 серебряная, 25 серебряных = 1 золотая.${ed ? " «Обменять» снимет сумму с одной валюты и добавит результат к другой." : ""}</p>
+    <div class="f cvf"><label>Из<select data-cv="u">${UNITS.map(u => opt(u[0], u[1], cv.u)).join("")}</select></label><label>Сумма<input data-cv="n" inputmode="decimal" value="${esc(cv.n)}"></label>
+      <label>В<select data-cv="to">${tos.map(c => opt(c.id, `${c.sign} ${c.name}`, cv.to)).join("")}</select></label></div>
+    <div class="conv" id="cvout">${convOut()}</div>`,
+    ed ? `<button data-act="dclose">Закрыть</button><button class="pri" data-act="cvdo" id="cvdo"${cvCalc().err ? " disabled" : ""}>Обменять</button>` : undefined);
 }
 
 // Шкала: значение / максимум (100 + 10 за каждое очко навыка).
@@ -211,21 +281,8 @@ function lvlBand(m) {
       : `<p>${S.lvl >= R.MAX_LVL ? "Максимальный уровень." : "Каждый новый уровень даёт 1 очко навыков."}</p>`}</section>`;
 }
 
-// Значки-заглушки (простые линии 24×24, цвет берут от текста).
-const ICON_SVG = {
-  wpn: '<path d="M3 8h15l1-2h2v5h-6l-2 2v2h-3l-1 4H6l1.5-6H3z"/><path d="M10 13h3"/>',
-  dev: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><rect x="8.5" y="5.5" width="7" height="10" rx="1"/><path d="M11 18.5h2"/>',
-  tool: '<path d="M14.5 6.5a4 4 0 0 0-5.6 4.9L3 17.3 6.7 21l5.9-5.9a4 4 0 0 0 4.9-5.6l-2.6 2.6-2.4-2.4z"/>',
-  food: '<path d="M10 2h4v4l2 3v11.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 20.5V9l2-3z"/><path d="M8 13h8"/>',
-  ammo: '<path d="M8 3h8l-1.5 18h-5z"/><path d="M9 8h6M9.4 12h5.2M9.8 16h4.4"/>',
-  wear: '<path d="M8.5 3 3 6l2 4.5 2.5-1.2V21h9V9.3l2.5 1.2L21 6l-5.5-3c-.6 1.6-1.9 2.6-3.5 2.6S9.1 4.6 8.5 3z"/>',
-  cons: '<path d="M17 3l4 4M19 5l-8.5 8.5M14 6l4 4M6.5 13.5l4 4L7 21H3v-4z"/><path d="M9 11l2 2"/>',
-  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
-  spell: '<path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/>',
-  dot: '<circle cx="12" cy="12" r="3.2" fill="currentColor"/>',
-};
-const icoName = id => R.ICONS.find(i => i[0] === id)?.[1] || "";
-const ico = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON_SVG[id] || ICON_SVG.dot}</svg>`;
+// Значки-заглушки — общие с картой (rules.js).
+const icoName = R.icoName, ico = R.icoSvg;
 
 // Меню выбора значка: всплывает под кнопкой, все варианты сразу.
 function closeIcoMenu() { document.querySelector(".icomenu")?.remove(); }
@@ -461,6 +518,9 @@ addEventListener("resize", () => grow(document));
 document.addEventListener("input", e => {
   const t = e.target;
   if (t.tagName === "TEXTAREA") growOne(t);
+  if (t.dataset.cv) { cv[t.dataset.cv] = t.dataset.cv === "n" ? (parseFloat(t.value.replace(",", ".")) || 0) : t.value; cvRefresh(); return; }
+  if (t.dataset.xch) { S.xch = t.checked; markDirty(); toast(S.xch ? "Игрок сможет менять валюту. Нажмите «Сохранить»." : "Кнопка обмена у игрока скрыта. Нажмите «Сохранить»."); return; }
+  if (t.dataset.wadd) { if (t.value) { S.wal[t.value] = t.value === "mn" ? { au: 0, ag: 0, cu: 0 } : 0; markDirty(); render(); toast("Впиши сумму и нажми «Сохранить». С нулём валюта не сохранится."); } return; }
   if (t.dataset.k === "dob") {
     // Только цифры, тире ставятся сами: 20510121 → 2051-01-21
     const d = t.value.replace(/\D/g, "").slice(0, 8);
@@ -480,6 +540,7 @@ document.addEventListener("input", e => {
   if (t.dataset.k === "h" || t.dataset.k === "w") t.value = t.value.replace(/\D/g, "").slice(0, 4);
   if (t.dataset.k) S[t.dataset.k] = t.dataset.n ? (parseInt(t.value) || 0) : t.value;
   else if (t.dataset.l) { const i = +t.dataset.i; if (t.dataset.f) S[t.dataset.l][i][t.dataset.f] = t.value; else S[t.dataset.l][i] = t.value; }
+  else if (t.dataset.w) { const [id, k] = t.dataset.w.split("."), v = parseInt(t.value) || 0; if (k) S.wal[id][k] = Math.max(0, v); else S.wal[id] = v; }
   else return;
   if (mode === "wiz") draftSoon(); else markDirty();
   if (t.dataset.k === "planet" && mode === "wiz") { render(); if (S.planet === R.OTHER) planetDlg(); return; }
@@ -491,6 +552,7 @@ document.addEventListener("input", e => {
     el.textContent = v; $(`#${id}m`).textContent = max; $(`#${id}b`).style.width = p + "%"; el.closest(".hum").classList.toggle("low", p < 50);
   }
   const bal = $("#balance"); if (bal) bal.outerHTML = balanceBox();
+  const wt = $("#wtot"); if (wt) wt.textContent = `≈ ${fmt(R.walletCredits(S))} ¤`;
 });
 
 /* ---------- редактор портрета: увеличить, уменьшить, подвинуть ---------- */
@@ -631,6 +693,18 @@ document.addEventListener("click", async e => {
         const v = S.lvl + d; if (v < 1 || v > R.MAX_LVL) return;
         S.lvl = v; S.sp = Math.max(0, S.sp + d); dirty = true; render();
         toast(d > 0 ? `Уровень ${v}: выдано 1 очко навыков. Нажмите «Сохранить».` : `Уровень ${v}: одно очко навыков снято`); break;
+      }
+      case "wdel": delete S.wal[b.dataset.c]; dirty = true; render(); toast("Валюта убрана. Нажмите «Сохранить»."); break;
+      case "conv": convDlg(!!b.dataset.ed, !!b.dataset.a); break;
+      case "cvdo": {
+        const c = cvCalc(); if (c.err) break;
+        const to = R.curOf(cv.to), gave = UNITS.find(x => x[0] === cv.u);
+        setBal(c.from, balOf(c.from) - c.base);
+        if (!has(cv.to)) S.wal[cv.to] = cv.to === "mn" ? { au: 0, ag: 0, cu: 0 } : 0;
+        setBal(cv.to, balOf(cv.to) + c.got);
+        if (c.from !== "cr" && !balOf(c.from)) delete S.wal[c.from]; // потратил всё — валюта пропадает
+        dirty = true; $("#dlg").close(); render();
+        toast(`Обмен: ${fmt(cv.n)} ${gave[1].split(" ")[0]} → ${cv.to === "mn" ? R.coinsText(c.got) : `${fmt(c.got)} ${to.sign}`}. Нажми «Сохранить».`); break;
       }
       case "givesp": S.sp += 1; dirty = true; render(); toast("Выдано 1 очко навыков. Нажмите «Сохранить»."); break;
       case "aattr": S.attr[b.dataset.k] = Math.min(10, Math.max(1, S.attr[b.dataset.k] + d)); dirty = true; render(); break;

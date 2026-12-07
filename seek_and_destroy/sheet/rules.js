@@ -126,6 +126,51 @@ export function iconOf(x, list) {
   return best;
 }
 
+// Валюты. rate — сколько единиц валюты дают за 1 кредит (у монет — в медных).
+// 1 ¤ = 0,5 ✤ = 20 медных = 10 €$. В Альмадэре (монеты) 25 медных = 1 серебряная, 25 серебряных = 1 золотая.
+export const CURRENCIES = [
+  { id: "cr", name: "Кредиты", sign: "¤", where: "общая", rate: 1 },
+  { id: "rl", name: "Реалы", sign: "✤", where: "Элизиум", rate: 0.5 },
+  { id: "mn", name: "Монеты", sign: "✾", where: "Альмадэр", rate: 20 },
+  { id: "eu", name: "Евродоллары", sign: "€$", where: "Наттстад", rate: 10 },
+];
+export const COINS = [["au", "золотые", "зол.", 625], ["ag", "серебряные", "сер.", 25], ["cu", "медные", "мед.", 1]];
+export const curOf = id => CURRENCIES.find(c => c.id === id);
+// Монеты кошелька — всё в медных.
+export const copper = m => COINS.reduce((a, [k, , , v]) => a + (m?.[k] || 0) * v, 0);
+// Медные → «2 зол. 3 сер. 10 мед.» (дробные медные отбрасываются).
+export function coinsText(cu) {
+  let left = Math.floor(Math.abs(cu)); const out = [];
+  for (const [, , short, v] of COINS) { const n = Math.floor(left / v); left -= n * v; if (n) out.push(`${n} ${short}`); }
+  return (cu < 0 ? "−" : "") + (out.join(" ") || "0 мед.");
+}
+// Медные → золотые, серебряные и медные (размен по-крупному).
+export function splitCoins(cu) {
+  cu = Math.max(0, Math.floor(cu)); const au = Math.floor(cu / 625); cu -= au * 625; const ag = Math.floor(cu / 25);
+  return { au, ag, cu: cu - ag * 25 };
+}
+// Сумма в кредитах: id валюты и количество (у монет — медные).
+export const toCredits = (id, n) => n / (curOf(id)?.rate || 1);
+export const fromCredits = (id, cr) => cr * (curOf(id)?.rate || 1);
+// Весь кошелёк в кредитах.
+export const walletCredits = s => s.cr + Object.entries(s.wal || {}).reduce((a, [id, v]) => a + toCredits(id, id === "mn" ? copper(v) : v), 0);
+
+// Значки-заглушки (простые линии 24×24, цвет берут от текста). Общие для чарника и карты.
+export const ICON_SVG = {
+  wpn: '<path d="M3 8h15l1-2h2v5h-6l-2 2v2h-3l-1 4H6l1.5-6H3z"/><path d="M10 13h3"/>',
+  dev: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><rect x="8.5" y="5.5" width="7" height="10" rx="1"/><path d="M11 18.5h2"/>',
+  tool: '<path d="M14.5 6.5a4 4 0 0 0-5.6 4.9L3 17.3 6.7 21l5.9-5.9a4 4 0 0 0 4.9-5.6l-2.6 2.6-2.4-2.4z"/>',
+  food: '<path d="M10 2h4v4l2 3v11.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 20.5V9l2-3z"/><path d="M8 13h8"/>',
+  ammo: '<path d="M8 3h8l-1.5 18h-5z"/><path d="M9 8h6M9.4 12h5.2M9.8 16h4.4"/>',
+  wear: '<path d="M8.5 3 3 6l2 4.5 2.5-1.2V21h9V9.3l2.5 1.2L21 6l-5.5-3c-.6 1.6-1.9 2.6-3.5 2.6S9.1 4.6 8.5 3z"/>',
+  cons: '<path d="M17 3l4 4M19 5l-8.5 8.5M14 6l4 4M6.5 13.5l4 4L7 21H3v-4z"/><path d="M9 11l2 2"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  spell: '<path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/>',
+  dot: '<circle cx="12" cy="12" r="3.2" fill="currentColor"/>',
+};
+export const icoName = id => ICONS.find(i => i[0] === id)?.[1] || "";
+export const icoSvg = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON_SVG[id] || ICON_SVG.dot}</svg>`;
+
 // Арты стартовых вещей (картинки в sheet/img/gear/, 400×200). Показываются у вещи с таким названием,
 // если ей не поставили своё фото, — в том числе у уже созданных персонажей.
 export const GEAR_ART = {
@@ -183,7 +228,7 @@ export const blank = () => ({
   look: "", photo: "",
   attr: { int: 1, psy: 1, phy: 1, mot: 1 }, faith: "", sig: "",
   ideals: "", traits: "", bonds: "", flaws: "", bio: "", why: "",
-  rk: {}, sp: 0, cr: 100,
+  rk: {}, sp: 0, cr: 500, wal: {}, xch: true, // xch — видна ли игроку кнопка «Обмен валют» (выключает мастер)
   inv: [], wpn: [], imp: [], spl: [],
   notes: "", gm: "",
 });
@@ -201,7 +246,13 @@ export function normalize(o) {
   s.created = o.created === true;
   s.lvl = int(o.lvl, 1, MAX_LVL, 1);
   s.sp = int(o.sp, 0, 999, 0);
-  s.cr = int(o.cr, -999999999, 999999999, 100);
+  s.cr = int(o.cr, -999999999, 999999999, 500);
+  // Другие валюты — только те, что выдал мастер (есть ключ — валюта видна у игрока).
+  const w = o.wal && typeof o.wal === "object" ? o.wal : {};
+  s.xch = o.xch !== false; // игрок сам не меняет: playerUpdate берёт прежнее значение
+  // Валюта, которой у игрока по нулям, пропадает (кроме кредитов).
+  for (const id of ["rl", "eu"]) if (w[id] != null) { const v = int(w[id], -999999999, 999999999, 0); if (v) s.wal[id] = v; }
+  if (w.mn && typeof w.mn === "object") { const m = { au: int(w.mn.au, 0, 999999999, 0), ag: int(w.mn.ag, 0, 999999999, 0), cu: int(w.mn.cu, 0, 999999999, 0) }; if (m.au || m.ag || m.cu) s.wal.mn = m; }
   for (const a of ATTRS) s.attr[a.id] = int(o.attr?.[a.id], 1, 10, 1);
   s.faith = FAITHS.some(f => f.id === o.faith) ? o.faith : "";
   s.cls = CLASSES.some(c => c.id === o.cls) ? o.cls : "";
@@ -368,6 +419,9 @@ export function playerUpdate(oldS, inc) {
   }
   for (const k of AFTER) n[k] = inc[k];
   n.inv = inc.inv; n.wpn = inc.wpn; n.cr = inc.cr;
+  // Суммы в валютах игрок меняет сам, но новую валюту добавить не может — это делает мастер.
+  // (обнулил — валюта пропадает: в присланном листе её уже нет)
+  n.wal = {}; for (const id of Object.keys(old.wal)) if (id in inc.wal) n.wal[id] = inc.wal[id];
   let cost = 0;
   for (const x of SKILLS) {
     const a = old.rk[x.id] || 0, b = inc.rk[x.id] || 0;

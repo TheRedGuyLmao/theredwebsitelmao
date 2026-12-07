@@ -18,6 +18,7 @@ const net = {
   save: m => call("PUT", "map", m),
   history: () => call("GET", "map/history"),
   version: rev => call("GET", "map/version?rev=" + encodeURIComponent(rev)),
+  hold: (id, inv) => call("PUT", "map/hold?id=" + encodeURIComponent(id), { inv }),
 };
 
 // Демо: та же «база», что у демо чарника (localStorage iab-demo-v1), роль — оттуда же.
@@ -40,6 +41,11 @@ const demo = {
     put(d); return later({ map: d.map });
   },
   history: () => later((db().mapHist || []).map(({ map, ...x }) => x)),
+  hold: async (id, inv) => {
+    const d = db(), admin = d.role === "admin";
+    d.map = MR.setHold(d.map || MR.seedMap(), id, inv, admin ? "theredguylmao" : "игрок", admin); d.map.rev = String(Date.now());
+    put(d); return later({ map: d.map });
+  },
   version: async rev => { const h = (db().mapHist || []).find(x => x.rev === rev); if (!h) throw new Error("Такой версии нет"); return later({ map: h.map }); },
 };
 
