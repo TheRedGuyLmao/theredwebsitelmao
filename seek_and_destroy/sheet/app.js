@@ -340,7 +340,7 @@ function sheetBody(m) {
 }
 
 /* ---------- мастер создания ---------- */
-const STEPS = ["Кто ты", "Внешность", "Характеристики", "Вера", "Коронный навык", "Класс", "Характер", "История", "Проверка"];
+const STEPS = ["Кто ты", "Внешность", "Характеристики", "Вера", "Коронный навык", "Класс", "Магазин", "Характер", "История", "Проверка"];
 const sname = id => R.SKILLS.find(x => x.id === id).name;
 const modsText = c => Object.entries(c.mods).map(([id, v]) => `<span class="${v > 0 ? "up" : "down"}">${v > 0 ? "+" : "−"}${Math.abs(v)} ${esc(sname(id))}</span>`).join("");
 const picksText = c => [c.imp ? `${c.imp} ${pl(c.imp, ["имплант", "импланта", "имплантов"])} на выбор` : "", c.spl ? `${c.spl} ${pl(c.spl, ["заклинание", "заклинания", "заклинаний"])} на выбор` : "",
@@ -392,6 +392,7 @@ const STEP = [
       <button data-act="packdlg"${S.pack ? "" : ' class="pri"'}>${S.pack ? "Сменить набор" : "Выбрать набор"}</button></div></div>` : ""}
     ${c && (c.imp || c.spl || c.any) ? `<div class="banner" style="margin:18px 0 0">${esc(c.name)}: ${picksText(c)}. Это бесплатно — после регистрации скажи мастеру, что хочешь, и он добавит. Больше можно купить за кредиты.</div>` : ""}`;
   },
+  () => shopStep(),
   () => `<h2 class="stepH">Какой ты?</h2><p class="hint">Пара честных строк в каждом поле — мастеру этого хватит, чтобы зацепить персонажа за сюжет.</p>
     <div class="two">${fld("ideals")}${fld("traits")}${fld("bonds")}${fld("flaws")}</div>`,
   () => `<h2 class="stepH">Твоя история</h2><p class="hint">Откуда ты и что с тобой было до этого дня.</p><div class="f">${fld("bio", "wide")}</div>`,
@@ -399,11 +400,34 @@ const STEP = [
     const e = R.creationErrors(S);
     return `<h2 class="stepH">Проверка</h2>${e.length
       ? `<p class="hint">Чтобы зарегистрироваться, осталось заполнить. Нажми на строку — откроется нужный шаг.</p><div class="errs">${e.map(x => `<p><button class="lnk" data-act="go" data-i="${errStep(x)}">${esc(x)}</button> <small>→ ${STEPS[errStep(x)]}</small></p>`).join("")}</div>`
-      : `<p class="hint">Всё готово. После регистрации характеристики, вера, класс и коронный навык будут заморожены, а данные досье будет менять только мастер. Стартовое снаряжение класса появится в инвентаре.</p>`}`;
+      : `<p class="hint">Всё готово. После регистрации характеристики, вера, класс и коронный навык будут заморожены, а данные досье будет менять только мастер. Стартовое снаряжение класса появится в инвентаре.</p>`}
+      ${(g => g.length ? `<div class="pinfo" style="margin:14px 0 0"><h3>Покупки в магазине<small>${R.shopSpent(S)} из ${R.SHOP_BUDGET} ¤ · появятся в листе после регистрации, остаток ${R.SHOP_BUDGET - R.shopSpent(S)} ¤ — на счёт</small></h3><p>${esc(g.map(x => x.n).join(", "))}</p></div>` : "")(R.shopGoods(S))}`;
   },
 ];
 // На каком шаге чинить ошибку из «Проверки».
-const errStep = x => /имя|Дата|планет/i.test(x) ? 0 : /очков характеристик|: от /.test(x) ? 2 : /вера/.test(x) ? 3 : /коронный/.test(x) ? 4 : /класс|набор/i.test(x) ? 5 : 0;
+const errStep = x => /Магазин/.test(x) ? 6 : /имя|Дата|планет/i.test(x) ? 0 : /очков характеристик|: от /.test(x) ? 2 : /вера/.test(x) ? 3 : /коронный/.test(x) ? 4 : /класс|набор/i.test(x) ? 5 : 0;
+
+// Магазин: бюджет, предметы своего класса (чужие не видны) и общие разделы.
+function shopCard(it, left) {
+  const q = S.shop[it.id] || 0, pc = R.picOf(it), id = R.iconOf(it, it.to);
+  const pay = it.to === "imp" ? "человечности" : it.to === "spl" ? "равновесия" : "";
+  const buy = it.max > 1
+    ? `<div class="step"><button data-act="shop" data-id="${it.id}" data-d="-1"${q ? "" : " disabled"} aria-label="Меньше">−</button><span class="num">${q}</span><button data-act="shop" data-id="${it.id}" data-d="1"${q >= it.max || it.price > left ? " disabled" : ""} aria-label="Больше">+</button></div>`
+    : `<button data-act="shop" data-id="${it.id}" data-d="${q ? -1 : 1}"${q ? "" : ' class="pri"'}${!q && it.price > left ? " disabled" : ""}>${q ? "Убрать" : "Купить"}</button>`;
+  return `<div class="sitem${q ? " on" : ""}"><div class="spic${pc?.art ? " art" : ""}">${pc ? `<img src="${esc(pc.src)}" alt="">` : ico(id)}</div>
+    <div class="sbody"><b>${esc(it.n)}</b><span>${esc(it.d)}</span>${it.c ? `<em>−${esc(it.c)} ${pay}</em>` : ""}</div>
+    <div class="sbuy"><span class="price">${it.price} ¤${it.max > 1 ? `<small>за шт.</small>` : ""}</span>${buy}</div></div>`;
+}
+function shopStep() {
+  const spent = R.shopSpent(S), left = R.SHOP_BUDGET - spent, c = R.classOf(S);
+  const cls = c ? `<section class="sclass"><h3 style="margin-bottom:10px">Предметы класса «${esc(c.name)}»</h3>
+      <div class="sgrid">${R.CLASS_SHOP(c.id, S.pack).map(x => shopCard(x, left)).join("")}</div></section>`
+    : `<div class="banner">Выбери класс — здесь появятся предметы твоего класса. <button class="lnk" data-act="go" data-i="5">К выбору класса</button></div>`;
+  return `<h2 class="stepH">Магазин</h2><p class="hint">На снаряжение у тебя ${R.SHOP_BUDGET} ¤. Всё купленное появится в листе после регистрации, а что не потратишь — ляжет на счёт.</p>
+    <div class="sbudget"><div><small>Осталось</small><b>${left} ¤</b><span>из ${R.SHOP_BUDGET} ¤ · потрачено ${spent} ¤</span></div><div class="meter"><i style="width:${Math.min(100, Math.round(spent / R.SHOP_BUDGET * 100))}%"></i></div></div>
+    ${cls}
+    ${R.SHOP_CATS.map(([cat, name]) => `<h3 class="scat">${esc(name)}</h3><div class="sgrid">${R.SHOP.filter(x => x.cat === cat).map(x => shopCard(x, left)).join("")}</div>`).join("")}`;
+}
 function wizView() {
   const last = step === STEPS.length - 1;
   return `<div class="panel"><div class="steps">${STEPS.map((t, i) => `<button data-act="go" data-i="${i}" class="${i === step ? "cur" : i < step ? "done" : ""}"${i === step ? ' aria-current="step"' : ""}>${t}</button>`).join("")}</div>
@@ -634,6 +658,13 @@ document.addEventListener("click", async e => {
         $("#dlg").close(); break;
       }
       case "faith": S.faith = b.dataset.f; render(); draftSoon(); break;
+      case "shop": {
+        const it = R.shopFor(S).find(x => x.id === b.dataset.id); if (!it) break;
+        const q = S.shop[it.id] || 0, nq = Math.min(it.max, Math.max(0, q + d));
+        if (nq > q && R.shopSpent(S) + it.price > R.SHOP_BUDGET) return toast("Не хватает бюджета", 1);
+        if (nq) S.shop[it.id] = nq; else delete S.shop[it.id];
+        const y = scrollY; render(); scrollTo(0, y); draftSoon(); break;
+      }
       case "cls": {
         const was = S.cls; S.cls = b.dataset.c; if (was !== S.cls) S.pack = "";
         render(); draftSoon(); if (R.classOf(S)?.packs && !S.pack) packDlg(); break;
