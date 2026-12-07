@@ -244,7 +244,7 @@ function convOut() {
     <div><small>${to.name}</small>${has(cv.to) ? balText(cv.to, balOf(cv.to)) : "нет"} → <b>${balText(cv.to, (has(cv.to) ? balOf(cv.to) : 0) + c.got)}</b></div></div>` : "";
   const err = c.err && c.err !== "-" ? `<p class="cverr">${esc(c.err)}</p>` : "";
   const all = R.CURRENCIES.map(x => { const v = R.fromCredits(x.id, cr);
-    return `<div class="crow"><span class="sign">${x.sign}</span><span>${x.name}</span><b>${x.id === "mn" ? `${R.coinsText(v)}${v >= 25 ? `<small>${fmt(v)} мед.</small>` : ""}` : fmt(v)}</b></div>`; }).join("");
+    return `<div class="cvrow"><span class="sign">${x.sign}</span><span>${x.name}</span><b>${x.id === "mn" ? `${R.coinsText(v)}${v >= 25 ? `<small>${fmt(v)} мед.</small>` : ""}` : fmt(v)}</b></div>`; }).join("");
   return res + acc + err + `<details class="cvall"><summary>Эта сумма во всех валютах</summary>${all}</details>`;
 }
 function cvRefresh() {
