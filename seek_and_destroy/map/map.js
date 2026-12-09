@@ -353,8 +353,8 @@ export function mountMap(root, ctx) {
           const r = await ctx.hold(sel, plOf(sel).inv); data.map = r.map; settle(); holdEdit = null; refresh(); ctx.toast("Трюм сохранён"); break;
         }
         case "noroute": { const p = plOf(sel); pinShip(p); p.from = p.to = ""; p.t = 0; touch(); refresh(); break; }
-        case "iadd": (plOf(sel).inv ||= []).push({ n: "", d: "", p: "", t: "" }); touch(); card(); root.querySelector(".mitem:last-of-type input[data-if=n]")?.focus(); break;
-        case "idel": plOf(sel).inv.splice(+b.dataset.i, 1); touch(); card(); break;
+        case "iadd": (plOf(sel).inv ||= []).push({ n: "", d: "", p: "", t: "" }); plOf(sel).hrev = Date.now(); touch(); card(); root.querySelector(".mitem:last-of-type input[data-if=n]")?.focus(); break;
+        case "idel": plOf(sel).inv.splice(+b.dataset.i, 1); plOf(sel).hrev = Date.now(); touch(); card(); break;
         case "delsys": m.systems = m.systems.filter(s => s.id !== sel); sel = null; touch(); refresh(); break;
         case "color": sysOf(sel).color = b.dataset.c; touch(); refresh(); break;
         case "pcolorreset": plOf(sel).color = ""; touch(); refresh(); break;
@@ -372,7 +372,7 @@ export function mountMap(root, ctx) {
       touch(); draw(); if (t.tagName === "SELECT") card();
     }
     else if (t.dataset.mt && p) { p.t = +t.value / 100; pinShip(p); const l = root.querySelector("#mtpct"); if (l) l.textContent = t.value + "%"; touch(); draw(); }
-    else if (t.dataset.ii && p) { p.inv[+t.dataset.ii][t.dataset.if] = t.value; touch(); if (t.tagName === "SELECT") card(); }
+    else if (t.dataset.ii && p) { p.inv[+t.dataset.ii][t.dataset.if] = t.value; p.hrev = Date.now(); touch(); if (t.tagName === "SELECT") card(); }
     else if (t.dataset.color || t.dataset.hex) {
       const key = t.dataset.color || t.dataset.hex, obj = key === "sys" ? s : p; if (!obj) return;
       let v = t.value.trim(); if (t.dataset.hex && v && v[0] !== "#") v = "#" + v;
@@ -398,7 +398,7 @@ export function mountMap(root, ctx) {
     const im = new Image(), u = URL.createObjectURL(file), i = t.dataset.ip;
     im.onload = async () => {
       URL.revokeObjectURL(u);
-      if (i != null) { const pic = await cropDlg(im, 240, 240, "Фото предмета", true); if (pic && p.inv?.[+i]) { p.inv[+i].p = pic; touch(); card(); } return; }
+      if (i != null) { const pic = await cropDlg(im, 240, 240, "Фото предмета", true); if (pic && p.inv?.[+i]) { p.inv[+i].p = pic; p.hrev = Date.now(); touch(); card(); } return; }
       const pic = await cropDlg(im, 480, 300); if (pic) { p.img = pic; touch(); card(); }
     };
     im.onerror = () => ctx.toast("Не удалось открыть картинку", 1);
@@ -414,8 +414,11 @@ export function mountMap(root, ctx) {
   // Изменения мастера доходят до игроков сами: каждые 10 секунд открытая карта спрашивает сервер,
   // не появилась ли новая версия, и скачивает её только если появилась.
   // (Пока карту правят, она не перезагружается, чтобы не стереть несохранённое.)
+  // Без мыши и клавиатуры 10 минут — карта перестаёт спрашивать сервер (бережём лимит чтений KV).
+  let lastAct = Date.now();
+  for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true });
   const timer = setInterval(async () => {
-    if (!data || edit || dirty || holdEdit || document.hidden) return;
+    if (!data || edit || dirty || holdEdit || document.hidden || Date.now() - lastAct > 600000) return;
     try {
       const fresh = await ctx.load(data.map.rev);
       if (fresh.same) return;

@@ -295,6 +295,7 @@ export const blank = () => ({
   look: "", photo: "",
   attr: { int: 1, psy: 1, phy: 1, mot: 1 }, faith: "", sig: "",
   ideals: "", traits: "", bonds: "", flaws: "", bio: "", why: "",
+  rev: 0, // версия листа: ставит сервер при каждой записи, устаревшее сохранение он не примет
   rk: {}, sp: 0, cr: 500, wal: {}, xch: false, // xch — видна ли игроку кнопка «Обмен валют» (по умолчанию нет, включает мастер)
   inv: [], wpn: [], imp: [], spl: [],
   shop: {}, shopGot: [], shopCr: 0, // корзина магазина (id → сколько), что из неё выдано и сколько остатка легло на счёт
@@ -313,6 +314,7 @@ export function normalize(o) {
   s.created = o.created === true;
   // Планету могли убрать из списка в панели мастера: у созданного персонажа код остаётся как был.
   if (!PLANETS.some(p => p[0] === s.planet) && (!s.created || !pcodeOk(s.planet))) s.planet = PLANETS[0][0];
+  s.rev = int(o.rev, 0, 9e15, 0);
   s.lvl = int(o.lvl, 1, MAX_LVL, 1);
   s.sp = int(o.sp, 0, 999, 0);
   s.cr = int(o.cr, -999999999, 999999999, 500);
@@ -536,8 +538,10 @@ export const summary = (login, s) => ({
    Бросок = d12 + навык (если бросают навык) + модификатор.
    Выпало 12 — крит: бросаем ещё раз и прибавляем. Выпала 1 — провал: бросаем ещё раз и отнимаем.
    С преимуществом бросаем два кубика и берём больший, с помехой — меньший.
-   Режимы: кто видит результат. Сам факт броска видят все. */
-export const DIE = 12, ROLL_KEEP = 100;
+   Режимы: кто видит результат. Сам факт броска видят все.
+   Можно бросать и другие кубики (d4…d100) и несколько штук сразу: тогда очки складываются.
+   Преимущество/помеха — только для одного кубика; крит и провал — только у одного d12 (основной кубик). */
+export const DIE = 12, ROLL_KEEP = 100, DICE = [4, 6, 8, 10, 12, 20, 100], DICE_MAX = 10;
 export const ROLL_MODES = [
   ["pub", "Публичный", "Результат видят все"],
   ["gm", "Мастеру", "Результат видишь ты и мастер"],
@@ -545,20 +549,23 @@ export const ROLL_MODES = [
   ["blind", "Слепой", "Результат видит только мастер — даже ты не узнаешь"],
 ];
 export const ROLL_ADV = [["", "Обычный"], ["adv", "Преимущество"], ["dis", "Помеха"]];
-// Честный d12 (без перекоса): и в браузере, и на сервере.
-export function d12() { const a = new Uint8Array(1); do crypto.getRandomValues(a); while (a[0] >= 252); return a[0] % DIE + 1; }
+// Честный кубик на sides граней (без перекоса): и в браузере, и на сервере.
+export function roll(sides = DIE) { const a = new Uint32Array(1), lim = 4294967296 - 4294967296 % sides; do crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % sides + 1; }
+export const d12 = () => roll(DIE);
 // Мастер может бросить от имени игрока (req.as, s — лист этого игрока): в журнале имя персонажа и пометка «от мастера».
-export function makeRoll(s, req, me, rnd = d12) {
+export function makeRoll(s, req, me, rnd = roll) {
   let mode = ROLL_MODES.some(x => x[0] === req?.mode) ? req.mode : "pub";
   if (me.admin && (mode === "gm" || mode === "blind")) mode = "self"; // у мастера «мастеру» и «вслепую» — это и есть скрытый
-  const adv = req?.adv === "adv" || req?.adv === "dis" ? req.adv : "";
+  const die = DICE.includes(Number(req?.die)) ? Number(req.die) : DIE, n = int(req?.n, 1, DICE_MAX, 1);
+  const adv = n === 1 && (req?.adv === "adv" || req?.adv === "dis") ? req.adv : "";
   const sk = s && s.created ? SKILLS.find(x => x.id === req?.skill) : null;
   const bonus = sk ? skill(s, sk.id) : 0, mod = int(req?.mod, -50, 50, 0);
-  const dice = adv ? [rnd(), rnd()] : [rnd()];
-  const kept = adv === "adv" ? Math.max(...dice) : adv === "dis" ? Math.min(...dice) : dice[0];
-  const x = kept === DIE ? rnd() : kept === 1 ? -rnd() : 0;
+  const dice = Array.from({ length: adv ? 2 : n }, () => rnd(die));
+  // kept — сколько дали кубики: один (лучший/худший при преимуществе/помехе) или сумма нескольких.
+  const kept = adv === "adv" ? Math.max(...dice) : adv === "dis" ? Math.min(...dice) : dice.reduce((a, b) => a + b, 0);
+  const x = n === 1 && die === DIE ? (kept === DIE ? rnd(DIE) : kept === 1 ? -rnd(DIE) : 0) : 0;
   return { id: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), by: me.login,
-    who: me.admin ? (s ? s.name || String(req.as) : "Мастер") : (s?.name || me.login), gm: !!(me.admin && s), mode, adv, skill: sk?.name || "", bonus, mod, dice, kept, x, total: kept + x + bonus + mod };
+    who: me.admin ? (s ? s.name || String(req.as) : "Мастер") : (s?.name || me.login), gm: !!(me.admin && s), mode, adv, die, n, skill: sk?.name || "", bonus, mod, dice, kept, x, total: kept + x + bonus + mod };
 }
 // Что из броска видно этому человеку. Чужой скрытый бросок — только кто и когда.
 export function rollView(r, login, admin) {

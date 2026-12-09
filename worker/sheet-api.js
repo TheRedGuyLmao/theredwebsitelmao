@@ -69,7 +69,10 @@ const setCookie = (val, maxAge) => `${COOKIE}=${val}; Path=${COOKIE_PATH}; Max-A
 const userKey = l => "u:" + l, sheetKey = l => "s:" + l, failKey = l => "f:" + l;
 const getUser = (env, l) => env.SHEETS.get(userKey(l), "json");
 const read = async (env, l) => { const v = await env.SHEETS.get(sheetKey(l), "json"); return v ? normalize(v) : null; };
-const write = (env, l, s) => env.SHEETS.put(sheetKey(l), JSON.stringify(s));
+// Каждая запись листа получает новую версию rev. Сохранение со старой версией (лист успели поменять
+// мастер или сам игрок в другой вкладке) не принимается: 409 и свежий лист — страница подтянет его сама.
+const write = (env, l, s) => { s.rev = Math.max(Date.now(), (s.rev || 0) + 1); return env.SHEETS.put(sheetKey(l), JSON.stringify(s)); };
+const stale = (old, inc) => old && inc && typeof inc === "object" && (Number(inc.rev) || 0) !== old.rev;
 async function hashUser(pass, v) { const salt = crypto.getRandomValues(new Uint8Array(16)); return { salt: b64u(salt), hash: await pbkdf2(pass, salt), v }; }
 const gmVersion = env => sha("gm:" + env.GM_PASSWORD);
 
@@ -88,12 +91,16 @@ async function login(env, body) {
   if (!l || !pass) return ERR("Введите логин и пароль");
   const fails = Number(await env.SHEETS.get(failKey(l))) || 0;
   if (fails >= MAX_FAILS) return ERR("Слишком много неверных попыток. Подождите 15 минут.", 429);
-  let v = null;
+  let v = null, known = true;
   if (l === GM) { if (await same(pass, env.GM_PASSWORD)) v = await gmVersion(env); }
   else {
     const u = await getUser(env, l);
     if (u && await same(await pbkdf2(pass, unb64u(u.salt)), u.hash)) v = u.v;
+    // Нет такого логина: считаем хэш впустую (чтобы по времени ответа нельзя было угадать логин)
+    // и НЕ пишем счётчик в KV — иначе перебором выдуманных логинов можно сжечь лимит записей за сутки.
+    if (!u) { known = false; await pbkdf2(pass, new Uint8Array(16)); }
   }
+  if (v === null && !known) return ERR("Неверный логин или пароль", 401);
   if (v === null) {
     await env.SHEETS.put(failKey(l), String(fails + 1), { expirationTtl: 900 });
     return ERR("Неверный логин или пароль", 401);
@@ -123,6 +130,9 @@ export async function handleApi(request, env, path) {
 
     // Настройки мастера (планеты, коды типов, магазин) — ключ cfg. Читаем только там, где нужны правила,
     // чтобы частые опросы (кубик, карта) не тратили лишние чтения KV.
+    // Версия листа — для живого обновления (раз в ~30 с, без настроек и без записи).
+    if (path === "sheet/rev" && m === "GET") { if (me.admin) return ERR("У мастера нет своего листа", 403); return J({ rev: (await read(env, me.login))?.rev || 0 }); }
+    if (path === "admin/rev" && m === "GET") { if (!me.admin) return ERR("Только для мастера", 403); return J({ rev: (await read(env, cleanLogin(url.searchParams.get("u"))))?.rev || 0 }); }
     if (path === "config" || path === "sheet" || path.startsWith("sheet/") || path.startsWith("admin/") || (path === "rolls" && m === "POST"))
       setConfig(await env.SHEETS.get("cfg", "json"));
     if (path === "config") {
@@ -148,7 +158,9 @@ export async function handleApi(request, env, path) {
       if (me.admin) return ERR("У мастера нет своего листа", 403);
       if (m === "GET") return J(forPlayer((await read(env, me.login)) || blank()));
       if (m === "PUT") {
-        const old = await read(env, me.login), next = playerUpdate(old, await body());
+        const old = await read(env, me.login), inc = await body();
+        if (stale(old, inc)) return J({ error: "Лист успел измениться — загружена свежая версия", sheet: forPlayer(old) }, 409);
+        const next = playerUpdate(old, inc);
         // Бесплатный KV даёт 1000 записей в сутки — не пишем, если ничего не поменялось.
         if (!old || JSON.stringify(next) !== JSON.stringify(old)) await write(env, me.login, next);
         return J(forPlayer(next));
@@ -245,7 +257,12 @@ export async function handleApi(request, env, path) {
       }
       if (m === "PUT") {
         if (!me.admin) return ERR("Только для мастера", 403);
-        const next = normalizeMap(await body());
+        const next = normalizeMap(await body()), cur = normalizeMap((await env.SHEETS.get("map", "json")) || seedMap());
+        // Трюм, который экипаж поменял уже после того, как мастер открыл карту, не затираем.
+        for (const p of next.planets) {
+          const q = p.kind === "ship" && cur.planets.find(x => x.id === p.id);
+          if (q && q.hrev > p.hrev) { p.inv = q.inv; p.hrev = q.hrev; }
+        }
         next.rev = String(Date.now());
         const json = JSON.stringify(next);
         await env.SHEETS.put("map", json);
@@ -314,7 +331,9 @@ export async function handleApi(request, env, path) {
         if (!who) return ERR("Не указан игрок");
         if (m === "GET") { if (!await getUser(env, who)) return ERR("Нет такого игрока", 404); return J((await read(env, who)) || blank()); }
         if (m === "PUT") {
-          const old = await read(env, who), s = adminUpdate(old, await body());
+          const old = await read(env, who), inc = await body();
+          if (stale(old, inc)) return J({ error: "Игрок успел изменить лист — загружена свежая версия", sheet: old }, 409);
+          const s = adminUpdate(old, inc);
           if (!old || JSON.stringify(s) !== JSON.stringify(old)) await write(env, who, s);
           return J(s);
         }

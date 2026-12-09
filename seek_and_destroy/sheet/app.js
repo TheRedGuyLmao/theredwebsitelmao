@@ -19,7 +19,7 @@ function toast(t, bad) {
 async function call(method, url, data) {
   const r = await fetch(url, { method, credentials: "same-origin", headers: data ? { "content-type": "application/json" } : {}, body: data ? JSON.stringify(data) : undefined });
   let j = null; try { j = await r.json(); } catch {}
-  if (!r.ok) throw new Error(j?.error || "Ошибка " + r.status);
+  if (!r.ok) { const e = new Error(j?.error || "Ошибка " + r.status); e.status = r.status; e.data = j; throw e; }
   return j;
 }
 const q = (u, p = "sheet") => `api/admin/${p}?u=` + encodeURIComponent(u);
@@ -44,6 +44,7 @@ const net = {
   rolls: () => call("GET", "api/rolls"),
   roll: b => call("POST", "api/rolls", b),
   clearRolls: () => call("DELETE", "api/rolls"),
+  rev: u => call("GET", u ? "api/admin/rev?u=" + encodeURIComponent(u) : "api/sheet/rev"),
 };
 
 /* ---------- демо без сервера: всё в этом браузере ---------- */
@@ -63,6 +64,10 @@ function seed() {
   });
   return { role: "player", users: ["брам", "игрок"], s: { "брам": b } };
 }
+// Демо ведёт себя как сервер: сохранение с устаревшей версией листа не принимается.
+function demoStale(old, inc) {
+  if (old && (Number(inc?.rev) || 0) !== R.normalize(old).rev) { const e = new Error("Лист успел измениться — загружена свежая версия"); e.status = 409; e.data = { sheet: R.normalize(old) }; throw e; }
+}
 function demo() {
   const K = "iab-demo-v1";
   let db; try { db = JSON.parse(localStorage.getItem(K)); } catch {}
@@ -71,6 +76,8 @@ function demo() {
   // Карту демо правит страница карты — её данные берём из хранилища, чтобы не перезаписать.
   const w = () => { try { const cur = JSON.parse(localStorage.getItem(K) || "{}"); db.map = cur.map; db.mapHist = cur.mapHist; localStorage.setItem(K, JSON.stringify(db)); } catch {} };
   const me = () => db.role === "admin" ? "theredguylmao" : "игрок";
+  // Листы перечитываем из хранилища, как сервер: правка в другой вкладке демо видна здесь.
+  const rd = () => { try { const c = JSON.parse(localStorage.getItem(K)); if (c?.s && c.users) { db.s = c.s; db.users = c.users; } } catch {} };
   const later = v => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v))), 50));
   return {
     demo: true,
@@ -79,13 +86,14 @@ function demo() {
     me: () => later({ login: me(), admin: db.role === "admin", name: db.role === "admin" ? "TheRedGuyLmao" : me() }),
     addUser: async (l, p) => { l = String(l).trim().toLowerCase(); if (l.length < 2) throw new Error("Логин: минимум 2 символа"); if (String(p).length < 4) throw new Error("Пароль: минимум 4 символа"); if (db.users.includes(l) || l === "theredguylmao") throw new Error("Такой игрок уже есть"); db.users.push(l); w(); return later({ login: l }); },
     setPass: async (l, p) => { if (String(p).length < 4) throw new Error("Пароль: минимум 4 символа"); return later({ ok: true }); },
-    sheet: () => later(R.forPlayer(db.s[me()] || R.blank())),
-    save: async s => { const n = R.playerUpdate(db.s[me()], s); db.s[me()] = n; w(); return later(R.forPlayer(n)); },
+    sheet: () => (rd(), later(R.forPlayer(db.s[me()] || R.blank()))),
+    save: async s => { rd(); demoStale(db.s[me()], s); const n = R.playerUpdate(db.s[me()], s); n.rev = Date.now(); db.s[me()] = n; w(); return later(R.forPlayer(n)); },
     reopenChar: async () => { db.s[me()] = R.playerReopen(db.s[me()]); w(); return later(R.forPlayer(db.s[me()])); },
     resetChar: async () => { db.s[me()] = R.playerReset(db.s[me()]); w(); return later(R.forPlayer(db.s[me()])); },
     list: () => later(db.users.map(l => ({ ...R.summary(l, R.normalize(db.s[l] || R.blank())), fresh: !db.s[l] }))),
-    load: async e => later(R.normalize(db.s[e] || R.blank())),
-    put: async (e, s) => { db.s[e] = R.adminUpdate(db.s[e], s); w(); return later(db.s[e]); },
+    load: async e => (rd(), later(R.normalize(db.s[e] || R.blank()))),
+    put: async (e, s) => { rd(); demoStale(db.s[e], s); db.s[e] = R.adminUpdate(db.s[e], s); db.s[e].rev = Date.now(); w(); return later(db.s[e]); },
+    rev: async u => { rd(); return later({ rev: R.normalize(db.s[u || me()] || R.blank()).rev }); },
     del: async e => { delete db.s[e]; db.users = db.users.filter(x => x !== e); w(); return later({ ok: true }); },
     config: () => later(R.normalizeConfig(db.cfg)),
     putConfig: async c => { c = R.normalizeConfig(c); const e = R.configErrors(c); if (e.length) throw new Error(e[0]); if (db.cfg) db.cfgPrev = db.cfg; db.cfg = c; R.setConfig(c); w(); return later(c); },
@@ -561,7 +569,7 @@ function header() {
   $("#who").innerHTML = mapBtn + (API.demo
     ? `<span>Демо:</span><button data-act="role" data-r="player" class="${ME.admin ? "" : "on"}">Игрок</button><button data-act="role" data-r="admin" class="${ME.admin ? "on" : ""}">Мастер</button><button data-act="reset">Сбросить</button>`
     : ME ? `<span>${esc(ME.admin ? `${ME.name || ME.login} [мастер]` : `${ME.login} · игрок`)}</span><button data-act="logout">Выйти</button>` : "");
-  rolls = []; rollsFirst = true; diceSync(); pollRolls();
+  rolls = []; rollsFirst = true; diceSync(); pollRolls(true);
 }
 async function home() {
   open = {}; peek = false; dirty = false; delArm = false; editing = "";
@@ -574,13 +582,16 @@ async function home() {
 // поэтому сохраняем только при переходе между шагами, при уходе со страницы
 // и раз в 30 секунд работы, и только если что-то изменилось.
 let savedJSON = "";
-const draft = () => {
+// Сохранения черновика идут строго по очереди: каждое берёт версию листа из ответа предыдущего.
+let draftP = Promise.resolve();
+const draft = () => draftP = draftP.then(() => {
   if (mode !== "wiz" || !S) return;
   const j = JSON.stringify(S);
   if (j === savedJSON) return;
   savedJSON = j;
-  API.save(S).catch(err => { savedJSON = ""; toast(err.message, 1); });
-};
+  return API.save(S).then(r => { const same = JSON.stringify(S) === j; S.rev = r.rev; if (same) savedJSON = JSON.stringify(S); })
+    .catch(err => { if (gotStale(err)) return; savedJSON = ""; toast(err.message, 1); });
+});
 const draftSoon = () => { if (!saveT) saveT = setTimeout(() => { saveT = 0; draft(); }, 30000); };
 addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") draft(); });
 addEventListener("pagehide", draft);
@@ -609,7 +620,7 @@ document.addEventListener("input", e => {
   if (t.dataset.cfcls) { cfgCls = t.value; return render(); }
   if (e.target.dataset.dice) {
     const k = e.target.dataset.dice;
-    if (k === "as") { das = e.target.value; dskill = ""; diceSync(); } else if (k === "skill") dskill = e.target.value; else dmod = e.target.value;
+    if (k === "as") { das = e.target.value; dskill = ""; diceSync(); } else if (k === "skill") dskill = e.target.value; else if (k === "n") { dset.n = +e.target.value; dsave(); diceSync(); } else dmod = e.target.value;
     return;
   }
   if (t.tagName === "TEXTAREA") growOne(t);
@@ -717,8 +728,12 @@ document.addEventListener("click", async e => {
       case "dice": diceOn = !diceOn; diceNew = 0; rollFresh = ""; diceSync(); break;
       case "dmode": dset.mode = b.dataset.v; dsave(); diceSync(); break;
       case "dadv": dset.adv = b.dataset.v; dsave(); diceSync(); break;
+      case "ddie": dset.die = +b.dataset.v; dsave(); diceSync(); break;
       case "droll": await doRoll(); break;
-      case "skroll": await doRoll(b.dataset.id, mode === "edit" ? editing : undefined); break;
+      case "skroll": srPend = { id: b.dataset.id, as: mode === "edit" ? editing : undefined, adv: "", mode: dset.mode }; srDlg(); break;
+      case "sradv": srPend.adv = b.dataset.v; srDlg(); break;
+      case "srmode": srPend.mode = b.dataset.v; srDlg(); break;
+      case "srgo": { const p = srPend; $("#dlg").close(); await doRoll(p.id, p.as, p); break; }
       case "dclear": if (confirm("Очистить журнал бросков у всех?")) { rolls = await API.clearRolls(); diceSync(); toast("Журнал очищен"); } break;
       case "role": API.setRole(b.dataset.r); ME = await API.me(); header(); await home(); scrollTo(0, 0); break;
       case "reset": API.reset(); ME = await API.me(); header(); await home(); toast("Демо сброшено"); break;
@@ -773,7 +788,7 @@ document.addEventListener("click", async e => {
         break;
       }
       case "sig": S.sig = b.dataset.id; render(); draftSoon(); break;
-      case "register": clearTimeout(saveT); saveT = 0; S = await API.save({ ...S, created: true }); mode = "sheet"; render(); scrollTo(0, 0); toast("Персонаж зарегистрирован в Бюро"); break;
+      case "register": clearTimeout(saveT); saveT = 0; await draftP; S = await API.save({ ...S, created: true }); mode = "sheet"; render(); scrollTo(0, 0); toast("Персонаж зарегистрирован в Бюро"); break;
       case "up": {
         const x = R.SKILLS.find(k => k.id === b.dataset.id), now = R.skill(S, x.id);
         dialog(`<h2 class="stepH">Прокачать «${esc(x.name)}»?</h2><p class="hint">${esc(x.text)}${x.fit ? `<br><i>${esc(x.fit)}</i>` : ""}</p>
@@ -861,7 +876,7 @@ document.addEventListener("click", async e => {
       case "copycred": await navigator.clipboard.writeText(b.dataset.t); toast("Скопировано"); break;
       case "logout": await API.logout(); ME = null; S = null; header(); app.innerHTML = loginView(); break;
     }
-  } catch (err) { toast(err.message || "Ошибка", 1); }
+  } catch (err) { if (!gotStale(err)) toast(err.message || "Ошибка", 1); }
 });
 
 document.addEventListener("submit", async e => {
@@ -931,19 +946,21 @@ $("#dlg").addEventListener("close", () => { if (S) render(); });
 // У навыков в листе — свой 🎲: бросок сразу с прибавкой навыка, в режиме, выбранном в панели.
 let das = null; // мастер бросает от имени: null — по умолчанию (открытый игрок или сам мастер), "" — мастер, иначе логин
 let rolls = [], diceOn = false, diceNew = 0, rollBusy = false, rollFresh = "", diceT = 0, dskill = "", dmod = "";
-let dset = { mode: "pub", adv: "" };
+let dset = { mode: "pub", adv: "", die: 12, n: 1 };
 try { Object.assign(dset, JSON.parse(localStorage.getItem("iab-dice") || "{}")); } catch {}
 const dsave = () => { try { localStorage.setItem("iab-dice", JSON.stringify(dset)); } catch {} };
 const sgn = n => n < 0 ? "−" : "+";
 function rollRow(r) {
   const time = new Date(r.t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   const md = R.ROLL_MODES.find(x => x[0] === r.mode), av = R.ROLL_ADV.find(x => x[0] === r.adv);
-  const tags = [r.gm ? "от мастера" : "", r.mode !== "pub" ? md?.[1] : "", r.adv ? av?.[1] : ""].filter(Boolean).map(t => `<span class="dtag">${esc(t)}</span>`).join("");
+  const tags = [r.gm ? "от мастера" : "", dname(r) !== "d12" ? dname(r) : "", r.mode !== "pub" ? md?.[1] : "", r.adv ? av?.[1] : ""].filter(Boolean).map(t => `<span class="dtag">${esc(t)}</span>`).join("");
   const top = `<div class="dtop"><b>${esc(r.who)}</b>${tags}<time>${time}</time></div>`;
   const cls = `droll${r.id === rollFresh ? " new" : ""}`;
   if (r.hidden) return `<div class="${cls} hid">${top}<p>${r.mine ? `${r.skill ? esc(r.skill) + " · " : ""}результат знает только мастер` : "бросил кубик — результат скрыт"}</p></div>`;
-  const ki = r.dice.indexOf(r.kept);
-  const dice = r.dice.map((v, i) => `<span class="die${r.dice.length > 1 && i !== ki ? " off" : ""}${i === ki && v === R.DIE ? " crit" : i === ki && v === 1 ? " fail" : ""}">${v}</span>`).join("");
+  const ki = r.adv ? r.dice.indexOf(r.kept) : -1, cf = r.x > 0 ? " crit" : r.x < 0 ? " fail" : "";
+  // Крит/провал: рядом второй кубик со знаком — сразу видно, откуда взялись лишние очки.
+  const dice = r.dice.map((v, i) => `<span class="die${ki >= 0 && i !== ki ? " off" : ""}${ki < 0 || i === ki ? cf : ""}">${v}</span>`).join("")
+    + (r.x ? `<span class="dsign${cf}">${r.x > 0 ? "+" : "−"}</span><span class="die xd${cf}" title="${r.x > 0 ? "Крит: добросок прибавляется" : "Провал: добросок отнимается"}">${Math.abs(r.x)}</span>` : "");
   const parts = [r.x ? `${sgn(r.x)} ${Math.abs(r.x)} ${r.x > 0 ? "крит" : "провал"}` : "", r.skill ? `${sgn(r.bonus)} ${Math.abs(r.bonus)} ${esc(r.skill)}` : "", r.mod ? `${sgn(r.mod)} ${Math.abs(r.mod)}` : ""].filter(Boolean);
   const note = r.x > 0 ? `<span class="dx up">Крит!</span>` : r.x < 0 ? `<span class="dx down">Провал!</span>` : "";
   return `<div class="${cls}">${top}<div class="dres"><span class="dice">${dice}</span><span class="dform">${note}${parts.length ? r.kept + " " + parts.join(" ") : ""}</span><span class="dtot">${r.total}</span></div></div>`;
@@ -961,13 +978,17 @@ function diceHTML() {
   const players = A ? list.filter(p => p.created) : [];
   if (A && as && !players.some(p => p.login === as)) players.push({ login: as, name: S?.name });
   const hint = modes.find(x => x[0] === dset.mode)[2];
-  return `<header><b>Кубик d12</b>${A ? `<button class="sm" data-act="dclear">Очистить журнал</button>` : ""}<button class="sm" data-act="dice" aria-label="Свернуть">✕</button></header>
+  const dn = dset.n > 1;
+  return `<header><b>Кубик ${esc(dname({ die: dset.die, n: dset.n }))}</b>${A ? `<button class="sm" data-act="dclear">Очистить журнал</button>` : ""}<button class="sm" data-act="dice" aria-label="Свернуть">✕</button></header>
     <div class="dlog" id="dlog" aria-live="polite">${dlogHTML()}</div>
     <div class="dctl">
       ${A ? `<label class="das">Бросает<select data-dice="as">${opt("", "Мастер", as)}${players.map(p => opt(p.login, p.name || p.login, as)).join("")}</select></label>` : ""}
       <div class="dseg" role="radiogroup" aria-label="Кто видит результат">${modes.map(([k, l, h]) => `<button data-act="dmode" data-v="${k}" class="${dset.mode === k ? "on" : ""}" role="radio" aria-checked="${dset.mode === k}" title="${esc(h)}">${l}</button>`).join("")}</div>
       <p class="dhint">${esc(hint)}${dset.mode === "pub" ? "" : ". Что ты бросил кубик, видят все"}.</p>
-      <div class="dseg" role="radiogroup" aria-label="Как бросать">${R.ROLL_ADV.map(([k, l]) => `<button data-act="dadv" data-v="${k}" class="${dset.adv === k ? "on" : ""}" role="radio" aria-checked="${dset.adv === k}">${l}</button>`).join("")}</div>
+      <div class="drow ddie"><select data-dice="n" aria-label="Сколько кубиков" title="Сколько кубиков">${Array.from({ length: R.DICE_MAX }, (_, i) => opt(String(i + 1), `${i + 1} ×`, String(dset.n))).join("")}</select>
+        <div class="dseg" role="radiogroup" aria-label="Какой кубик">${R.DICE.map(d => `<button data-act="ddie" data-v="${d}" class="${dset.die === d ? "on" : ""}" role="radio" aria-checked="${dset.die === d}">d${d}</button>`).join("")}</div></div>
+      ${dn ? `<p class="dhint">${dset.n} ${dset.n < 5 ? "кубика" : "кубиков"} — очки складываются. Преимущество и помеха — только для одного кубика.</p>`
+        : `<div class="dseg" role="radiogroup" aria-label="Как бросать">${R.ROLL_ADV.map(([k, l]) => `<button data-act="dadv" data-v="${k}" class="${dset.adv === k ? "on" : ""}" role="radio" aria-checked="${dset.adv === k}">${l}</button>`).join("")}</div>`}
       <div class="drow">${sks.length ? `<select data-dice="skill" aria-label="Навык"><option value="">Без навыка</option>${sks.map(x => opt(x.id, x.name + val(x.id), dskill)).join("")}</select>` : ""}
         <input data-dice="mod" inputmode="numeric" value="${esc(dmod)}" placeholder="±0" aria-label="Модификатор" title="Модификатор, например +2 или -3">
         <button class="pri" data-act="droll"${rollBusy ? " disabled" : ""}>🎲 Бросить</button></div>
@@ -982,7 +1003,7 @@ function diceSync() {
   fab.setAttribute("aria-expanded", diceOn);
   fab.hidden = diceOn; box.hidden = !diceOn;
   if (diceOn) { box.innerHTML = diceHTML(); dlogDown(); }
-  if (!diceT) { diceT = setInterval(pollRolls, API.demo ? 2000 : 4000); pollRolls(); }
+  if (!diceT) { diceT = setInterval(() => pollRolls(), API.demo ? 2000 : 4000); pollRolls(true); }
 }
 function gotRolls(list, quiet) {
   const old = new Set(rolls.map(r => r.id)), had = rolls.length || quiet === "first";
@@ -998,16 +1019,22 @@ function gotRolls(list, quiet) {
   if (!diceOn) diceSync();
 }
 let rollsFirst = true;
-async function pollRolls() {
+async function pollRolls(force) {
   if (!ME || document.hidden || rollBusy) return;
+  // Бережём лимит чтений KV: панель закрыта — раз в 12 с, 10 минут без мыши и клавиатуры — не спрашиваем вовсе.
+  if (!force && idle()) return;
+  if (force || Date.now() - sheetT > 30000) { sheetT = Date.now(); sheetCheck(); }
+  if (!force && !diceOn && ++pollN % 3) return;
   try { const l = await API.rolls(); gotRolls(l, rollsFirst ? "first" : ""); rollsFirst = false; } catch {}
 }
-async function doRoll(skillId, as) {
+async function doRoll(skillId, as, opt) {
   if (rollBusy) return;
   rollBusy = true;
   try {
-    const l = await API.roll({ as: ME?.admin ? (as ?? asNow()) : undefined, mode: dset.mode, adv: dset.adv, skill: skillId ?? dskill, mod: parseInt(String(dmod).replace("−", "-")) || 0 });
-    rollFresh = l[0]?.id || ""; rolls = l; diceOn = true; diceNew = 0;
+    // Бросок от навыка (через окно подтверждения) — без модификатора из панели, тип и режим — из окна.
+    const l = await API.roll({ as: ME?.admin ? (as ?? asNow()) : undefined, mode: opt?.mode ?? dset.mode, adv: opt?.adv ?? dset.adv, die: opt ? R.DIE : dset.die, n: opt ? 1 : dset.n, skill: skillId ?? dskill, mod: opt ? 0 : parseInt(String(dmod).replace("−", "-")) || 0 });
+    rollFresh = l[0]?.id || ""; rolls = l; diceNew = 0;
+    if (l[0]) rollPop(l[0]);
   } catch (err) { toast(err.message, 1); }
   rollBusy = false; diceSync();
 }
@@ -1119,4 +1146,78 @@ async function cfgAct(a, b) {
       return toast("Настройки сохранены — игроки увидят их, когда обновят страницу");
     }
   }
+}
+
+/* ---------- лимиты KV, свежесть листа, несохранённое ---------- */
+let pollN = 0, sheetT = Date.now(), lastAct = Date.now();
+const idle = () => Date.now() - lastAct > 600000; // 10 минут без действий
+for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"])
+  addEventListener(ev, () => { const was = idle(); lastAct = Date.now(); if (was) pollRolls(true); }, { passive: true });
+addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollRolls(true); });
+// Сохранение не прошло, потому что лист уже изменили (мастер или игрок в другом месте): берём свежий.
+function gotStale(err) {
+  if (err?.status !== 409 || !err.data?.sheet) return false;
+  S = err.data.sheet; savedJSON = JSON.stringify(S); dirty = false; render();
+  dialog(`<h2 class="stepH">Лист успел измениться</h2><p>${ME?.admin ? "Игрок" : "Мастер"} сохранил лист раньше тебя, поэтому твоё сохранение не прошло — иначе его изменения бы потерялись. Загружена свежая версия: повтори свои правки.</p>`);
+  return true;
+}
+// Раз в ~30 секунд: не поменял ли кто-то лист. Если поменял, а у тебя нет несохранённого — тихо подтягиваем.
+async function sheetCheck() {
+  const who = mode === "edit" ? editing : mode === "sheet" ? "" : null;
+  if (who === null || !S || dirty || peek || $("#dlg").open) return;
+  try {
+    const { rev } = await API.rev(who);
+    if (!rev || rev === S.rev || dirty || $("#dlg").open) return;
+    S = who ? await API.load(who) : await API.sheet(); savedJSON = JSON.stringify(S); render();
+    toast(who ? "Игрок обновил лист" : "Лист обновлён — мастер внёс изменения");
+  } catch {}
+}
+// Несохранённые правки листа или настроек — браузер переспросит перед уходом со страницы.
+addEventListener("beforeunload", e => { if (dirty && ["sheet", "edit", "cfg"].includes(mode)) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ---------- Бросок от навыка: окно подтверждения и кубик перед глазами ---------- */
+let srPend = null;
+function srDlg() {
+  const p = srPend, sk = R.SKILLS.find(x => x.id === p.id), bonus = R.skill(S, p.id);
+  const A = ME?.admin, modes = R.ROLL_MODES.filter(x => !A || x[0] === "pub" || x[0] === "self");
+  if (!modes.some(x => x[0] === p.mode)) p.mode = "pub";
+  const seg = (act, list, cur, label) => `<div class="dseg" role="radiogroup" aria-label="${label}">${list.map(([k, l, h]) => `<button data-act="${act}" data-v="${k}" class="${cur === k ? "on" : ""}" role="radio" aria-checked="${cur === k}"${h ? ` title="${esc(h)}"` : ""}>${l}</button>`).join("")}</div>`;
+  const hint = R.ROLL_MODES.find(x => x[0] === p.mode)?.[2] || "";
+  dialog(`<h2 class="stepH">🎲 ${esc(sk?.name || "Бросок")}</h2>
+    <p class="srf">d12 ${sgn(bonus)} ${Math.abs(bonus)}${A && p.as ? ` <span class="hint">за ${esc(S.name || p.as)}</span>` : ""}</p>
+    <p class="srl">Как бросать</p>${seg("sradv", R.ROLL_ADV, p.adv, "Как бросать")}
+    <p class="srl">Кто видит</p>${seg("srmode", modes, p.mode, "Кто видит результат")}<p class="hint">${esc(hint)}</p>`,
+    `<button data-act="dclose">Отмена</button><button class="pri" data-act="srgo">Бросить</button>`);
+  $("#dlg [data-act=srgo]")?.focus();
+}
+// Кубик крупно на 3 секунды: свой бросок видно сразу, не заглядывая в журнал. Клик — закрыть раньше.
+// Форма кубика — по числу граней (d4 треугольник, d6 квадрат, d12 пятиугольник…). Крит/провал — справа второй кубик со знаком.
+const dname = r => `${(r.n || 1) > 1 ? r.n : ""}d${r.die || R.DIE}`;
+function rollPop(r) {
+  let el = $("#dpop");
+  if (!el) { el = document.createElement("div"); el.id = "dpop"; el.setAttribute("role", "status"); el.addEventListener("click", () => el.classList.remove("on")); document.body.append(el); }
+  clearTimeout(rollPop.t); clearTimeout(rollPop.r); clearInterval(rollPop.i);
+  const hid = r.hidden, die = r.die || R.DIE, many = !hid && (r.n || 1) > 1;
+  const kind = hid ? "" : r.x > 0 ? " crit" : r.x < 0 ? " fail" : "";
+  // Преимущество/помеха: оба кубика рядом, отброшенный тускнеет после остановки (ki — какой оставили).
+  const two = !hid && !!r.adv, ki = two ? r.dice.indexOf(r.kept) : -1;
+  const shape = (v, i) => `<div class="pd p${die}${many ? " sm" : two ? " md" : ""}${two && i !== ki ? " drop" : ""}"><span data-v="${v}">${hid ? "?" : ""}</span><i>d${die}</i></div>`;
+  const parts = hid ? [] : [r.x ? `${sgn(r.x)}${Math.abs(r.x)} ${r.x > 0 ? "крит" : "провал"}` : "", r.skill ? `${sgn(r.bonus)}${Math.abs(r.bonus)} ${esc(r.skill)}` : "", r.mod ? `${sgn(r.mod)}${Math.abs(r.mod)}` : ""].filter(Boolean);
+  const other = two ? `<span class="dpo">${r.adv === "adv" ? "Преимущество — берём больший" : "Помеха — берём меньший"}</span>` : "";
+  const faces = hid ? shape("?", 0) : many || two ? r.dice.map(shape).join("") : shape(r.kept, 0);
+  const extra = !hid && r.x ? `<div class="dpx"><b class="dps">${r.x > 0 ? "+" : "−"}</b><div class="pd p12 xd"><span data-v="${Math.abs(r.x)}"></span><i>${r.x > 0 ? "крит" : "провал"}</i></div></div>` : "";
+  el.className = "on" + kind;
+  el.innerHTML = `<div class="dpc"><div class="dpf">${faces}${extra}</div>
+    ${hid ? `<p class="dpt">${r.skill ? esc(r.skill) + " · " : ""}результат знает только мастер</p>`
+      : `${other}<p class="dpt">${r.x > 0 ? "<b>Крит!</b> " : r.x < 0 ? "<b>Провал!</b> " : ""}${parts.length ? `${many ? dname(r) + ": " : ""}${r.kept} ${parts.join(" ")} =` : many ? dname(r) : "Итого"}</p><p class="dptot">${r.total}</p>`}</div>`;
+  if (!hid) {
+    const spans = [...el.querySelectorAll(".pd span")], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Сначала выпавшее число обычным цветом, через полсекунды — цвет крита/провала, добросок и итог.
+    const fin = () => { spans.forEach(sp => sp.textContent = sp.dataset.v); el.classList.add("done"); rollPop.r = setTimeout(() => el.classList.add("rev"), r.x || r.adv ? 550 : 0); };
+    let k = 0;
+    if (still) fin();
+    else rollPop.i = setInterval(() => { if (++k > 9) { clearInterval(rollPop.i); fin(); } else spans.forEach(sp => sp.textContent = 1 + Math.floor(Math.random() * (sp.closest(".xd") ? R.DIE : die))); }, 60);
+  }
+  if (hid) el.classList.add("rev");
+  rollPop.t = setTimeout(() => el.classList.remove("on"), r.x || r.adv ? 3800 : 3000);
 }

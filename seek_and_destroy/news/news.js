@@ -54,8 +54,10 @@ document.addEventListener("click", async e => {
   try { const me = await call("GET", "me"); admin = !!me.admin; } catch { admin = false; } // не вошёл — просто читает
   render();
   // Новые сводки появляются сами: лента перечитывается каждые 20 секунд (одно чтение).
+  let lastAct = Date.now(); // 10 минут без действий — лента перестаёт перечитываться
+  for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true });
   setInterval(async () => {
-    if (document.hidden || $("textarea:focus")) return;
+    if (document.hidden || $("textarea:focus") || Date.now() - lastAct > 600000) return;
     try { const fresh = await api.list(); if (JSON.stringify(fresh) !== JSON.stringify(list)) { list = fresh; render(); } } catch {}
   }, 20000);
 })();

@@ -173,8 +173,6 @@ body:has(.save) #dicefab,body:has(.save) #dice{bottom:76px}
 .droll:last-child{opacity:1;background:var(--teal2);border-radius:8px;border-bottom:0}
 .das{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
 .das select{flex:1;min-width:0}
-.droll.new{animation:dnew 1.2s ease-out}
-@keyframes dnew{from{background:var(--teal2)}to{background:transparent}}
 .droll p{margin:4px 0 0;color:var(--mute);font-size:14px;font-style:italic}
 .dtop{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:14px}
 .dtop b{overflow-wrap:anywhere}
@@ -184,9 +182,55 @@ body:has(.save) #dicefab,body:has(.save) #dice{bottom:76px}
 .dice{display:flex;gap:4px}
 .die{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;border:2px solid var(--teal);font:800 16px "Exo 2",sans-serif}
 .die.off{opacity:.35;text-decoration:line-through}
+.dice{flex-wrap:wrap;align-items:center}
+.dsign{font:800 16px "Exo 2",sans-serif;margin:0 1px}.dsign.crit{color:#3fbf7f}.dsign.fail{color:var(--acc)}
+.die.xd{border-style:dashed}
+.ddie{align-items:center}.drow.ddie select{flex:0 0 72px;width:72px;min-width:0}.ddie .dseg{flex-wrap:wrap;flex:1}.ddie .dseg button{flex:1 1 22%;min-width:0;padding:0 4px}
 .die.crit{border-color:#3fbf7f;color:#3fbf7f}
 .die.fail{border-color:var(--acc);color:var(--acc)}
 .dform{flex:1;font-size:13px;color:var(--mute)}
+/* бросок от навыка: окно и кубик перед глазами */
+.srf{font:800 22px "Exo 2",sans-serif;margin:0 0 6px}
+.srl{margin:12px 0 4px;font-size:13px;color:var(--mute)}
+#dlg .dseg{flex-wrap:wrap}#dlg .dseg button{flex:1 1 auto}
+.srf .hint{display:block;font:400 13px Inter,sans-serif}
+#dpop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,12,14,.55);opacity:0;pointer-events:none;transition:opacity .2s}
+#dpop.on{opacity:1;pointer-events:auto;cursor:pointer}
+#dpop .dpc{max-width:calc(100vw - 32px);display:grid;justify-items:center;gap:6px;padding:26px 34px;border-radius:18px;background:var(--card);border:2px solid var(--teal);box-shadow:0 20px 60px rgba(0,0,0,.5);transform:scale(.85);transition:transform .25s}
+#dpop.on .dpc{transform:scale(1)}
+#dpop .dpf{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;max-width:420px}
+#dpop .pd{position:relative;width:130px;height:130px;display:grid;place-items:center;background:var(--teal);color:#fff;font:800 54px "Exo 2",sans-serif}
+#dpop .pd i{position:absolute;bottom:9%;font:600 11px Inter,sans-serif;font-style:normal;opacity:.75}
+#dpop .pd.sm{width:64px;height:64px;font-size:26px}#dpop .pd.sm i{display:none}
+#dpop .pd.xd{width:80px;height:80px;font-size:32px}
+#dpop .pd.md{width:100px;height:100px;font-size:42px}
+#dpop .pd.drop{transition:background .35s,opacity .4s,filter .4s}
+#dpop.rev .pd.drop{opacity:.28;filter:grayscale(1)}
+@media(max-width:480px){#dpop .dpc{padding:20px 14px}#dpop .pd.md{width:78px;height:78px;font-size:32px}#dpop .pd.xd{width:62px;height:62px;font-size:24px}#dpop .dpf{gap:6px}}
+#dpop .p4{clip-path:polygon(50% 2%,98% 92%,2% 92%)}#dpop .p4 span{margin-top:28%}
+#dpop .p6{clip-path:inset(6% round 14%)}
+#dpop .p8{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+#dpop .p10{clip-path:polygon(50% 0,96% 42%,50% 100%,4% 42%)}
+#dpop .p12{clip-path:polygon(50% 0,97% 35%,79% 92%,21% 92%,3% 35%)}
+#dpop .p20{clip-path:polygon(50% 0,94% 25%,94% 75%,50% 100%,6% 75%,6% 25%)}
+#dpop .p100{border-radius:50%}
+#dpop .dps{font:800 34px "Exo 2",sans-serif}
+/* интрига: сначала кубик обычного цвета, потом цвет крита/провала и добросок выезжает из-под основного */
+#dpop .pd{z-index:1}
+#dpop .dpx{display:flex;align-items:center;gap:10px;max-width:0;opacity:0;transform:translateX(-90px);position:relative;z-index:0;transition:max-width .55s cubic-bezier(.2,.8,.2,1),transform .55s cubic-bezier(.2,.8,.2,1),opacity .25s}
+#dpop.rev .dpx{max-width:160px;opacity:1;transform:none}
+#dpop .dpx .pd{z-index:0}
+#dpop .dpt,#dpop .dptot,#dpop .dpo{opacity:0;transition:opacity .3s}
+#dpop.rev .dpt,#dpop.rev .dptot,#dpop.rev .dpo{opacity:1}
+#dpop .pd,#dpop .dpc{transition:background .35s,border-color .35s,transform .25s}
+#dpop.on:not(.done) .pd{animation:dspin .6s ease-out}
+@keyframes dspin{from{transform:rotate(-200deg) scale(.6)}to{transform:none}}
+#dpop.rev.crit .pd:not(.drop){background:#2f9d68}#dpop.rev.fail .pd:not(.drop){background:var(--acc)}
+#dpop.crit .dps{color:#3fbf7f}#dpop.fail .dps{color:var(--acc)}
+#dpop.rev.crit .dpc{border-color:#3fbf7f}#dpop.rev.fail .dpc{border-color:var(--acc)}
+#dpop .dpt{margin:4px 0 0;color:var(--mute);text-align:center}
+#dpop .dpo{font-size:13px;color:var(--mute)}
+#dpop .dptot{margin:0;font:800 44px "Exo 2",sans-serif;line-height:1}
 .dx{display:block;font-weight:700}
 .dx.up{color:#3fbf7f}
 .dx.down{color:var(--acc)}

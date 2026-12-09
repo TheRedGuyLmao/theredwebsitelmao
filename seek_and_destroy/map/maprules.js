@@ -60,7 +60,7 @@ export function setHold(map, id, inv, login, admin) {
   const m = normalizeMap(map), p = m.planets.find(q => q.id === id);
   if (!p || p.kind !== "ship") throw new Error("Нет такого корабля");
   if (!admin && m.at[login] !== id) throw new Error("Трюм меняют только те, кто на борту");
-  p.inv = holdList(inv);
+  p.inv = holdList(inv); p.hrev = Date.now();
   return m;
 }
 
@@ -88,6 +88,7 @@ export function normalizeMap(o) {
     p.from = end(q.from); p.to = end(q.to); if (p.from === p.to) p.to = "";
     p.t = num(q.t, 0, 1, 0);
     p.inv = holdList(q.inv);
+    p.hrev = num(q.hrev, 0, 9e15, 0); // когда трюм меняли в последний раз (см. PUT map: правки экипажа не затираются)
   });
   for (const [login, pid] of Object.entries(o.at && typeof o.at === "object" ? o.at : {}).slice(0, 200))
     if (pIds.has(pid)) at[str(login, 40)] = pid;
