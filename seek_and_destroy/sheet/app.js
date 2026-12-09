@@ -38,6 +38,9 @@ const net = {
   load: e => call("GET", q(e)),
   put: (e, s) => call("PUT", q(e), s),
   del: e => call("DELETE", q(e)),
+  config: () => call("GET", "api/config"),
+  putConfig: c => call("PUT", "api/config", c),
+  prevConfig: () => call("GET", "api/config/prev"),
   rolls: () => call("GET", "api/rolls"),
   roll: b => call("POST", "api/rolls", b),
   clearRolls: () => call("DELETE", "api/rolls"),
@@ -84,6 +87,9 @@ function demo() {
     load: async e => later(R.normalize(db.s[e] || R.blank())),
     put: async (e, s) => { db.s[e] = R.adminUpdate(db.s[e], s); w(); return later(db.s[e]); },
     del: async e => { delete db.s[e]; db.users = db.users.filter(x => x !== e); w(); return later({ ok: true }); },
+    config: () => later(R.normalizeConfig(db.cfg)),
+    putConfig: async c => { c = R.normalizeConfig(c); const e = R.configErrors(c); if (e.length) throw new Error(e[0]); if (db.cfg) db.cfgPrev = db.cfg; db.cfg = c; R.setConfig(c); w(); return later(c); },
+    prevConfig: async () => { if (!db.cfgPrev) throw new Error("Прошлого сохранения нет"); return later(R.normalizeConfig(db.cfgPrev)); },
     rolls: () => later(db.rolls.map(r => R.rollView(r, me(), db.role === "admin"))),
     roll: async b => {
       const A = db.role === "admin", s = A ? (b?.as && db.s[b.as] ? R.normalize(db.s[b.as]) : null) : R.normalize(db.s[me()] || R.blank());
@@ -465,7 +471,7 @@ function shopCard(it, left) {
 }
 function shopStep() {
   const spent = R.shopSpent(S), left = R.SHOP_BUDGET - spent, c = R.classOf(S);
-  const cls = c ? `<section class="sclass"><h3 style="margin-bottom:10px">Предметы класса «${esc(c.name)}»</h3>
+  const cls = c && !R.CLASS_SHOP(c.id, S.pack).length ? "" : c ? `<section class="sclass"><h3 style="margin-bottom:10px">Предметы класса «${esc(c.name)}»</h3>
       <div class="sgrid">${R.CLASS_SHOP(c.id, S.pack).map(x => shopCard(x, left)).join("")}</div></section>`
     : `<div class="banner">Выбери класс — здесь появятся предметы твоего класса. <button class="lnk" data-act="go" data-i="5">К выбору класса</button></div>`;
   return `<h2 class="stepH">Магазин</h2><p class="hint">На снаряжение у тебя ${R.SHOP_BUDGET} ¤. Всё купленное появится в листе после регистрации, а что не потратишь — ляжет на счёт.</p>
@@ -501,7 +507,7 @@ function welcomeView() {
 // Простой пароль для игрока: без похожих символов (0/o, 1/l).
 const newPass = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), x => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join("");
 function listView() {
-  return `<div class="panel"><div class="toolbar"><h2 style="margin:0">Игроки</h2><span class="hint" style="margin:0">${list.length} ${pl(list.length, ["игрок", "игрока", "игроков"])}</span></div>
+  return `<div class="panel"><div class="toolbar"><h2 style="margin:0">Игроки</h2><span class="hint" style="margin:0;flex:1">${list.length} ${pl(list.length, ["игрок", "игрока", "игроков"])}</span><button data-act="cfg">⚙ Настройки</button></div>
   <form class="newpl" data-form="adduser"><h3>Новый игрок</h3>
     <label>Логин<input name="login" autocomplete="off" placeholder="например, vasya" required></label>
     <label>Пароль<input name="password" autocomplete="off" value="${newPass()}" required></label>
@@ -533,6 +539,7 @@ function render() {
   if (mode === "list") body = listView();
   else if (mode === "wiz") body = wizView();
   else if (mode === "welcome") body = welcomeView();
+  else if (mode === "cfg") body = cfgView();
   else if (mode === "edit") body = `<div class="panel toolbar" style="margin-bottom:14px"><button data-act="back">← Все игроки</button><span style="overflow-wrap:anywhere">логин: ${esc(editing)}</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button data-act="peek"${peek ? ' class="pri"' : ""}>${peek ? "← Вернуться к правке" : "Глазами игрока"}</button>${peek ? "" : `<button data-act="pass">Сменить пароль</button><button class="warn" data-act="delask">Удалить игрока</button>`}</div></div>` + (peek ? peekView() : sheetBody("admin"));
   else body = sheetBody("player");
   app.innerHTML = body + banner() + saveBar();
@@ -558,6 +565,7 @@ function header() {
 }
 async function home() {
   open = {}; peek = false; dirty = false; delArm = false; editing = "";
+  try { R.setConfig(await API.config()); } catch {} // планеты, коды и магазин из панели мастера
   if (ME.admin) { mode = "list"; list = await API.list(); }
   else { S = await API.sheet(); savedJSON = JSON.stringify(S); mode = S.created ? "sheet" : "welcome"; step = 0; }
   render();
@@ -590,6 +598,15 @@ addEventListener("resize", () => grow(document));
 
 document.addEventListener("input", e => {
   const t = e.target;
+  if (t.dataset.cf !== undefined && CFG) {
+    let v = t.value;
+    if (t.dataset.up) { v = v.toUpperCase(); if (t.value !== v) t.value = v; }
+    if (t.dataset.num) v = parseInt(v) || 0;
+    cfSet(t.dataset.cf, v);
+    if (t.dataset.re) render(); else cfgTouch();
+    return;
+  }
+  if (t.dataset.cfcls) { cfgCls = t.value; return render(); }
   if (e.target.dataset.dice) {
     const k = e.target.dataset.dice;
     if (k === "as") { das = e.target.value; dskill = ""; diceSync(); } else if (k === "skill") dskill = e.target.value; else dmod = e.target.value;
@@ -696,6 +713,7 @@ document.addEventListener("click", async e => {
   const a = b.dataset.act, d = +b.dataset.d || 0;
   try {
     switch (a) {
+      case "cfg": case "cftab": case "cfadd": case "cfdel": case "cfmv": case "cfundo": case "cfdef": case "cfprev": case "cfsave": await cfgAct(a, b); break;
       case "dice": diceOn = !diceOn; diceNew = 0; rollFresh = ""; diceSync(); break;
       case "dmode": dset.mode = b.dataset.v; dsave(); diceSync(); break;
       case "dadv": dset.adv = b.dataset.v; dsave(); diceSync(); break;
@@ -992,4 +1010,113 @@ async function doRoll(skillId, as) {
     rollFresh = l[0]?.id || ""; rolls = l; diceOn = true; diceNew = 0;
   } catch (err) { toast(err.message, 1); }
   rollBusy = false; diceSync();
+}
+
+/* ---------- Настройки мастера: планеты, коды планет, магазин ---------- */
+// Правится черновик CFG; игроки увидят изменения только после «Сохранить» (1 сохранение = 2 записи KV).
+let CFG = null, cfgJSON = "", cfgTab = "planets", cfgCls = "", cfgErrs = [];
+const clone = v => JSON.parse(JSON.stringify(v));
+const cfGet = p => p.split(".").reduce((o, k) => o?.[k], CFG);
+const cfSet = (p, v) => { const ks = p.split("."), last = ks.pop(); ks.reduce((o, k) => o[k], CFG)[last] = v; };
+const cfIn = (p, label, o = {}) => `<label class="${o.wide ? "wide" : ""}">${label}${o.area
+  ? `<textarea data-cf="${p}" rows="2" maxlength="${o.max || 2000}" placeholder="${esc(o.ph || "")}">${esc(cfGet(p))}</textarea>`
+  : `<input data-cf="${p}"${o.num ? ' data-num="1" inputmode="numeric"' : ""}${o.up ? ' data-up="1"' : ""} value="${esc(cfGet(p))}" maxlength="${o.max || 200}" placeholder="${esc(o.ph || "")}">`}</label>`;
+const cfSel = (p, label, opts, o = {}) => `<label class="${o.wide ? "wide" : ""}">${label}<select data-cf="${p}" data-re="1">${opts.map(([v, t]) => opt(v, t, String(cfGet(p) ?? ""))).join("")}</select></label>`;
+const cfBtns = (p, del = true) => `<div class="cfb"><button class="sm" data-act="cfmv" data-p="${p}" data-d="-1" aria-label="Выше">↑</button><button class="sm" data-act="cfmv" data-p="${p}" data-d="1" aria-label="Ниже">↓</button>${del ? `<button class="sm warn" data-act="cfdel" data-p="${p}" aria-label="Удалить">✕</button>` : ""}</div>`;
+function cfgPlanets() {
+  return `<p class="hint">Эти планеты игрок выбирает в «Кто ты?». Код — в виде AJ-01-0001, две цифры посередине — тип планеты (вкладка «Коды планет»). Убранная планета пропадёт из выбора, у уже созданных персонажей она останется в листе по коду.</p>
+    <div class="cflist">${CFG.planets.map((p, i) => p[0] === R.OTHER
+      ? `<div class="box cfcard"><h3>Своя планета <span>«${esc(p[1])}» — игрок придумывает сам, всегда последняя</span></h3><div class="f">${cfIn(`planets.${i}.1`, "Название в списке", { max: 60 })}${cfIn(`planets.${i}.3`, "Подсказка игроку", { wide: 1, area: 1 })}</div></div>`
+      : `<div class="box cfcard"><h3>${esc(p[1] || "Новая планета")} <span>${esc(p[0])}${R.planetType(p[0]) ? " · " + esc(R.planetType(p[0])) : ""}</span>${cfBtns(`planets.${i}`)}</h3>
+        <div class="f">${cfIn(`planets.${i}.0`, "Код", { up: 1, max: 10, ph: "AJ-01-0001" })}${cfIn(`planets.${i}.1`, "Название", { max: 60 })}${cfIn(`planets.${i}.2`, "Система", { max: 60, ph: "можно пусто" })}
+        ${cfIn(`planets.${i}.3`, "Описание для игроков", { wide: 1, area: 1 })}${cfIn(`planets.${i}.4`, "Население", { wide: 1, area: 1, max: 600 })}</div></div>`).join("")}</div>
+    <button data-act="cfadd" data-l="planets">+ Добавить планету</button>`;
+}
+function cfgTypes() {
+  return `<p class="hint">Две цифры посередине кода планеты — её тип. Список всплывает у поля «Код планеты» и подписывается под кодом на карте.</p>
+    <div class="cflist">${CFG.types.map((t, i) => `<div class="cftype">${cfIn(`types.${i}.0`, "Код", { max: 2, ph: "12" })}${cfIn(`types.${i}.1`, "Что значит", { max: 200 })}${cfBtns(`types.${i}`)}</div>`).join("")}</div>
+    <button data-act="cfadd" data-l="types">+ Добавить код</button>`;
+}
+function cfgItemCard(p, x, packs) {
+  const spend = x.to === "imp" ? "Человечность" : x.to === "spl" ? "Равновесие" : "";
+  return `<div class="box cfcard"><h3>${esc(x.n || "Новый предмет")} <span>${x.price} ¤</span>${cfBtns(p)}</h3>
+    <div class="f">${cfIn(`${p}.n`, "Название", { max: 80 })}${cfIn(`${p}.price`, "Цена, ¤", { num: 1 })}${cfIn(`${p}.max`, "Сколько можно взять", { num: 1 })}
+      ${cfSel(`${p}.to`, "Куда в листе", R.ITEM_TO)}${spend ? cfIn(`${p}.c`, `${spend}: сколько отнимает`, { num: 1 }) : ""}
+      ${x.cat === "cls" ? (packs ? cfSel(`${p}.pack`, "Для набора", [["", "Для любого набора"], ...packs.map(k => [k.id, k.name])]) : "") : cfSel(`${p}.cat`, "Раздел", R.SHOP_CATS)}
+      ${cfIn(`${p}.d`, "Описание", { wide: 1, area: 1, max: 400 })}
+      ${x.more?.length ? `<p class="hint wide" style="margin:0">В комплекте ещё: ${esc(x.more.map(m => m.n).join(", "))}</p>` : ""}</div></div>`;
+}
+function cfgShop() {
+  if (!cfgCls) cfgCls = R.CLASSES[0].id;
+  const c = R.CLASSES.find(k => k.id === cfgCls), list = CFG.cls[cfgCls];
+  return `<div class="f" style="max-width:420px">${cfIn("budget", "Бюджет магазина при создании, ¤", { num: 1 })}</div>
+    <h3 class="scat">Предметы класса</h3>
+    <div class="f" style="max-width:420px"><label>Класс<select data-cfcls="1">${R.CLASSES.map(k => opt(k.id, k.name, cfgCls)).join("")}</select></label></div>
+    <p class="hint">Игрок видит только предметы своего класса.${list ? (list.length ? "" : " Список пуст — у игроков этого класса окна предметов класса не будет.") : " Сейчас здесь заготовки «Предмет класса №1–3» по 100 ¤. Добавь первый предмет — и заготовки пропадут."}</p>
+    <div class="cflist">${(list || []).map((x, i) => cfgItemCard(`cls.${cfgCls}.${i}`, x, c.packs)).join("")}</div>
+    <button data-act="cfadd" data-l="cls">+ Предмет для класса «${esc(c.name)}»</button>
+    ${R.SHOP_CATS.map(([cat, name]) => `<h3 class="scat">${esc(name)}</h3><div class="cflist">${CFG.shop.map((x, i) => x.cat === cat ? cfgItemCard(`shop.${i}`, x) : "").join("")}</div>
+      <button data-act="cfadd" data-l="shop" data-cat="${cat}">+ Предмет в «${esc(name)}»</button>`).join("")}`;
+}
+function cfgView() {
+  const tabs = [["planets", "Планеты"], ["types", "Коды планет"], ["shop", "Магазин"]];
+  const body = cfgTab === "planets" ? cfgPlanets() : cfgTab === "types" ? cfgTypes() : cfgShop();
+  return `<div class="panel"><div class="toolbar"><button data-act="back">← Все игроки</button><h2 style="margin:0;flex:1">Настройки</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="sm" data-act="cfprev">Вернуть прошлое сохранение</button><button class="sm" data-act="cfdef">Как было в коде</button></div></div>
+    <div class="dseg cftabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${cfgTab === k}" class="${cfgTab === k ? "on" : ""}" data-act="cftab" data-t="${k}">${l}</button>`).join("")}</div>
+    ${cfgErrs.length ? `<div class="banner bad"><b>Не сохранено:</b><ul>${cfgErrs.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
+    ${body}</div>
+    <div class="save"><span>${dirty ? "Есть несохранённые изменения — игроки их пока не видят" : "Изменения увидят игроки после сохранения"}</span><div style="display:flex;gap:8px"><button data-act="cfundo"${dirty ? "" : " disabled"}>Отменить</button><button class="pri" data-act="cfsave"${dirty ? "" : " disabled"}>Сохранить</button></div></div>`;
+}
+async function cfgOpen() {
+  CFG = clone(R.setConfig(await API.config())); cfgJSON = JSON.stringify(CFG); cfgErrs = [];
+  mode = "cfg"; dirty = false; render(); scrollTo(0, 0);
+}
+// Без полной перерисовки (иначе пропадёт фокус в поле): только полоска «Сохранить» внизу.
+const cfgTouch = () => {
+  dirty = JSON.stringify(CFG) !== cfgJSON;
+  const bar = $(".save"); if (!bar) return;
+  bar.querySelector("span").textContent = dirty ? "Есть несохранённые изменения — игроки их пока не видят" : "Изменения увидят игроки после сохранения";
+  bar.querySelectorAll("button").forEach(x => x.disabled = !dirty);
+};
+async function cfgAct(a, b) {
+  switch (a) {
+    case "cfg": return cfgOpen();
+    case "cftab": cfgTab = b.dataset.t; cfgErrs = []; return render();
+    case "cfadd": {
+      const l = b.dataset.l;
+      if (l === "planets") CFG.planets.splice(CFG.planets.length - 1, 0, ["", "", "", "", ""]); // перед «Другой»
+      else if (l === "types") CFG.types.push(["", ""]);
+      else if (l === "shop") CFG.shop.push(R.cfgItem({ n: "", price: 10, cat: b.dataset.cat }, b.dataset.cat));
+      else (CFG.cls[cfgCls] ||= []).push(R.cfgItem({ n: "", price: 100 }, "cls"));
+      cfgTouch(); render();
+      const all = [...document.querySelectorAll(".cfcard, .cftype")], last = l === "shop" ? [...document.querySelectorAll(`[data-cf^="shop."][data-cf$=".n"]`)].pop() : all.at(-1)?.querySelector("input");
+      (l === "planets" ? all.at(-2)?.querySelector("input") : last)?.focus(); return;
+    }
+    case "cfdel": {
+      const ks = b.dataset.p.split("."), i = +ks.pop(), arr = cfGet(ks.join("."));
+      if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Точно?"; return; }
+      arr.splice(i, 1); cfgTouch(); return render();
+    }
+    case "cfmv": {
+      const ks = b.dataset.p.split("."), i = +ks.pop(), arr = cfGet(ks.join(".")), d = +b.dataset.d;
+      // В общем магазине двигаем только среди предметов своего раздела; «Другая» планета всегда последняя.
+      let j = i + d;
+      if (ks[0] === "shop") { while (j >= 0 && j < arr.length && arr[j].cat !== arr[i].cat) j += d; }
+      if (j < 0 || j >= arr.length || (ks[0] === "planets" && arr[j][0] === R.OTHER)) return;
+      [arr[i], arr[j]] = [arr[j], arr[i]]; cfgTouch(); return render();
+    }
+    case "cfundo": CFG = JSON.parse(cfgJSON); cfgErrs = []; dirty = false; return render();
+    case "cfdef":
+      if (!confirm("Загрузить в черновик значения из кода (как было до панели)? Сохранится, только если нажать «Сохранить».")) return;
+      CFG = clone(R.defaultConfig()); cfgErrs = []; cfgTouch(); return render();
+    case "cfprev":
+      CFG = clone(await API.prevConfig()); cfgErrs = []; cfgTouch(); render(); return toast("Загружено прошлое сохранение. Нажми «Сохранить», чтобы вернуть его.");
+    case "cfsave": {
+      const c = R.normalizeConfig(CFG), e = R.configErrors(c);
+      if (e.length) { cfgErrs = e; render(); scrollTo(0, 0); return toast(e[0], 1); }
+      CFG = clone(R.setConfig(await API.putConfig(c))); cfgJSON = JSON.stringify(CFG); cfgErrs = []; dirty = false; render();
+      return toast("Настройки сохранены — игроки увидят их, когда обновят страницу");
+    }
+  }
 }

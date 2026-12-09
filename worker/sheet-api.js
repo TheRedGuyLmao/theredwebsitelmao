@@ -8,7 +8,7 @@
 //   u:<логин>  учётная запись игрока { salt, hash, v }  (v растёт при смене пароля — старые входы сгорают)
 //   s:<логин>  лист персонажа
 //   f:<логин>  счётчик неудачных попыток входа (живёт 15 минут)
-import { normalize, playerUpdate, playerReopen, playerReset, adminUpdate, forPlayer, summary, blank, makeRoll, rollView, ROLL_KEEP } from "../seek_and_destroy/sheet/rules.js";
+import { normalize, playerUpdate, playerReopen, playerReset, adminUpdate, forPlayer, summary, blank, makeRoll, rollView, ROLL_KEEP, setConfig, getConfig, normalizeConfig, configErrors } from "../seek_and_destroy/sheet/rules.js";
 import { normalizeMap, seedMap, setHold } from "../seek_and_destroy/map/maprules.js";
 
 export const GM = "theredguylmao";      // логин мастера (всегда в нижнем регистре)
@@ -120,6 +120,29 @@ export async function handleApi(request, env, path) {
     if (!me) return ERR("Нужно войти", 401);
 
     if (path === "me" && m === "GET") return J(me);
+
+    // Настройки мастера (планеты, коды типов, магазин) — ключ cfg. Читаем только там, где нужны правила,
+    // чтобы частые опросы (кубик, карта) не тратили лишние чтения KV.
+    if (path === "config" || path === "sheet" || path.startsWith("sheet/") || path.startsWith("admin/") || (path === "rolls" && m === "POST"))
+      setConfig(await env.SHEETS.get("cfg", "json"));
+    if (path === "config") {
+      if (m === "GET") return J(getConfig());
+      if (m === "PUT") {
+        if (!me.admin) return ERR("Только для мастера", 403);
+        const c = normalizeConfig(await body()), errs = configErrors(c);
+        if (errs.length) return ERR(errs.slice(0, 3).join("; "));
+        // Прошлая версия — в cfg@prev, чтобы можно было вернуть. Итого 2 записи KV на сохранение.
+        const prev = await env.SHEETS.get("cfg");
+        if (prev) await env.SHEETS.put("cfg@prev", prev);
+        await env.SHEETS.put("cfg", JSON.stringify(c));
+        return J(setConfig(c));
+      }
+    }
+    if (path === "config/prev" && m === "GET") {
+      if (!me.admin) return ERR("Только для мастера", 403);
+      const v = await env.SHEETS.get("cfg@prev", "json");
+      return v ? J(normalizeConfig(v)) : ERR("Прошлого сохранения нет", 404);
+    }
 
     if (path === "sheet") {
       if (me.admin) return ERR("У мастера нет своего листа", 403);

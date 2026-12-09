@@ -2,6 +2,7 @@
 // сервер — ../sheet/api/map. Без сервера включается демо на данных из демо чарника.
 import * as MR from "./maprules.js";
 import { mountMap } from "./map.js";
+import { setConfig } from "../sheet/rules.js";
 
 const API = "../sheet/api/";
 const $ = s => document.querySelector(s);
@@ -54,6 +55,7 @@ const demo = {
   try {
     const me = await call("GET", "me");
     admin = !!me.admin; who = admin ? `${me.name || me.login} [мастер]` : me.login;
+    try { setConfig(await call("GET", "config")); } catch {} // коды типов планет из панели мастера
   } catch (e) {
     if (e.status === 401 && e.json) { // сервер есть, но вход не выполнен
       $("#app").innerHTML = `<div class="panel"><h3>Карта открыта только авантюристам ИАБ</h3><p class="hint" style="margin:8px 0 14px">Войди в «Личное дело» — и возвращайся сюда.</p><a class="pri" style="display:inline-grid;place-items:center;min-height:44px;padding:0 18px;border-radius:10px;text-decoration:none" href="../sheet/">Войти</a></div>`;
@@ -61,6 +63,7 @@ const demo = {
     }
     if (e.json) { $("#app").innerHTML = `<div class="panel">Ошибка: ${esc(e.message)}</div>`; return; }
     api = demo; admin = db().role === "admin"; // сервера нет — демо
+    setConfig(db().cfg);
   }
   if (who) $("#who").insertAdjacentHTML("beforeend", `<span>${esc(who)}</span>`);
   $("#app").innerHTML = (api === demo ? `<div class="banner">Демо: карта хранится только в этом браузере. Роль (игрок или мастер) переключается в демо «Личного дела» — сейчас: ${admin ? "мастер" : "игрок"}.</div>` : "") + `<div id="mapbox"></div>`;

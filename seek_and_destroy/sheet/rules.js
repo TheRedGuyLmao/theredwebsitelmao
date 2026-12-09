@@ -12,7 +12,7 @@ export const MAX_LVL = 20; // максимальный уровень; кажд�
 
 // [код, название, система, описание для игроков]
 // [код, название, система, описание, население]. Система пустая — показывается только код.
-export const PLANETS = [
+export let PLANETS = [
   ["AJ-01-0001", "Плекс", "Аббра-Джонс",
     "Столица развития технологий. Столица развития общества. Планета, что объединяет всё и вся. Футуризм в своём наиболее вероятном проявлении. Солнечное сплетение СверхВселенной.",
     "ВСЕ."],
@@ -185,13 +185,13 @@ export const picOf = x => x?.p ? { src: x.p, art: false } : GEAR_ART[x?.n] ? { s
 
 // ---------- Магазин при создании персонажа (тестовая версия) ----------
 // Бюджет магазина — отдельно от стартовых кредитов; что не потрачено, при регистрации ложится на счёт.
-export const SHOP_BUDGET = 500;
+export let SHOP_BUDGET = 500;
 export const SHOP_CATS = [["tools", "Базовые инструменты"], ["med", "Медицина"], ["gear", "Одежда и снаряжение"], ["wpn", "Базовое оружие"], ["imp", "Базовые импланты"], ["spl", "Базовые заклинания"]];
 // to — куда попадёт при регистрации (inv — предметы, wpn — оружие, imp — импланты, spl — заклинания);
 // c — цена в человечности (имплант) или равновесии (заклинание); max — сколько можно взять.
 // more — что ещё выдаётся вместе с покупкой (например, магазины к винтовке); pack — только для этого набора класса.
 const item = (cat, id, n, d, price, to = "inv", max = 1, c = "", more = [], pack = "") => ({ id, cat, n, d, price, to, max, c: String(c), more, pack });
-export const SHOP = [
+export let SHOP = [
   item("tools", "flash", "Фонарик", "Ручной, на аккумуляторе. Светит метров на тридцать.", 15),
   item("tools", "rope", "Верёвка", "10 метров прочной синтетики. Выдержит двоих.", 12),
   item("tools", "screw", "Отвёртка", "Набор насадок под любые винты СверхВселенной.", 8),
@@ -221,7 +221,7 @@ export const SHOP = [
   item("spl", "heal", "Лечащее слово", "Слово, которое затягивает раны. Действует на порядок слабее хорошего медика.", 130, "spl", 1, 8),
 ];
 // Предметы классов: каждый игрок видит только своего класса. У кого ещё не придумано — заготовки.
-const CLASS_ITEMS = {
+let CLASS_ITEMS = {
   chum: [
     item("cls", "chum-mantis", "Клинки Богомола", "Выдвижные клинки в предплечьях. Режут почти всё, прячутся обратно за секунду.", 300, "imp", 1, 30),
     item("cls", "chum-mono", "Моноструна", "Мономолекулярная нить в запястье: хлыст, который режет металл.", 300, "imp", 1, 30),
@@ -310,8 +310,9 @@ export function normalize(o) {
   for (const k of TEXT) s[k] = String(o[k] ?? s[k]).slice(0, k === "photo" ? 300000 : 6000);
   if (s.photo && !s.photo.startsWith("data:image/")) s.photo = "";
   if (PLANET_RENAMED[s.planet]) s.planet = PLANET_RENAMED[s.planet];
-  if (!PLANETS.some(p => p[0] === s.planet)) s.planet = PLANETS[0][0];
   s.created = o.created === true;
+  // Планету могли убрать из списка в панели мастера: у созданного персонажа код остаётся как был.
+  if (!PLANETS.some(p => p[0] === s.planet) && (!s.created || !pcodeOk(s.planet))) s.planet = PLANETS[0][0];
   s.lvl = int(o.lvl, 1, MAX_LVL, 1);
   s.sp = int(o.sp, 0, 999, 0);
   s.cr = int(o.cr, -999999999, 999999999, 500);
@@ -399,7 +400,7 @@ export function balanceOf(s) {
 }
 // Код своей планеты: СИСТЕМА-НН-НННН, например KR-07-1234. Пустой — значит XX-00-0000.
 // Число посередине кода планеты — её тип. Систему (буквы) игрок может выдумать сам.
-export const PLANET_TYPES = [
+export let PLANET_TYPES = [
   ["01", "Планета-Столица Системы"],
   ["21", "Технологическая Планета"],
   ["55", "Планета переполнена Магией"],
@@ -412,7 +413,7 @@ export const PLANET_TYPES = [
 export const planetType = code => PLANET_TYPES.find(t => t[0] === String(code || "").slice(3, 5))?.[1] || "";
 export const pcodeOk = v => /^[A-Z]{2}-\d{2}-\d{4}$/.test(v);
 export const planetCode = s => s.planet === OTHER ? (pcodeOk(s.pcode) ? s.pcode : OTHER) : s.planet;
-export const planetName = s => s.planet === OTHER ? (s.pname.trim() || "Другая") : PLANETS.find(p => p[0] === s.planet)?.[1] || "";
+export const planetName = s => s.planet === OTHER ? (s.pname.trim() || "Другая") : PLANETS.find(p => p[0] === s.planet)?.[1] || "Неизвестная планета";
 export function fid(s) {
   let h = 7;
   for (const ch of s.name) h = (h * 31 + ch.charCodeAt(0)) % 99991;
@@ -566,3 +567,71 @@ export function rollView(r, login, admin) {
   if (see) return { ...r, mine };
   return { id: r.id, t: r.t, who: r.who, gm: r.gm, mode: r.mode, hidden: true, mine, ...(mine ? { skill: r.skill, adv: r.adv } : {}) };
 }
+
+/* ---------- Настройки мастера (панель «Настройки») ----------
+   Планеты для создания персонажа, двузначные коды типов планет, магазин и предметы классов.
+   Значения выше в этом файле — по умолчанию. Мастер правит их в панели, сервер хранит одной записью KV «cfg»
+   и при каждом запросе, где нужны правила, подставляет её сюда через setConfig. */
+const DEFAULTS = JSON.parse(JSON.stringify({ budget: SHOP_BUDGET, planets: PLANETS, types: PLANET_TYPES, shop: SHOP, cls: CLASS_ITEMS }));
+export const ITEM_TO = [["inv", "Предметы"], ["wpn", "Оружие"], ["imp", "Импланты"], ["spl", "Заклинания"]];
+const txt = (v, n) => String(v ?? "").trim().slice(0, n);
+export function cfgItem(x, cat) {
+  x = x && typeof x === "object" ? x : {};
+  const to = ITEM_TO.some(t => t[0] === x.to) ? x.to : "inv";
+  return {
+    id: typeof x.id === "string" && /^[\w-]{1,40}$/.test(x.id) ? x.id : "u" + Math.random().toString(36).slice(2, 9), cat,
+    n: txt(x.n, 80), d: txt(x.d, 400), price: int(x.price, 0, 100000, 0), to, max: int(x.max, 1, 99, 1),
+    c: to === "imp" || to === "spl" ? String(int(x.c, 0, 100, 0)) : "",
+    more: (Array.isArray(x.more) ? x.more : []).slice(0, 5).map(m => ({ n: txt(m?.n, 80), d: txt(m?.d, 300) })).filter(m => m.n),
+    pack: txt(x.pack, 20),
+  };
+}
+// Приводит присланные настройки к правильной форме. Чего нет — берётся по умолчанию.
+export function normalizeConfig(o) {
+  o = o && typeof o === "object" ? o : {};
+  const D = JSON.parse(JSON.stringify(DEFAULTS)), cats = SHOP_CATS.map(c => c[0]);
+  const c = { budget: int(o.budget ?? D.budget, 0, 100000, D.budget) };
+  c.planets = (Array.isArray(o.planets) ? o.planets : D.planets).slice(0, 200)
+    .map(p => [txt(p?.[0], 10).toUpperCase(), txt(p?.[1], 60), txt(p?.[2], 60), txt(p?.[3], 2000), txt(p?.[4], 600)])
+    .filter(p => p[0] !== OTHER);
+  const other = (Array.isArray(o.planets) ? o.planets : D.planets).find(p => p?.[0] === OTHER) || D.planets.find(p => p[0] === OTHER);
+  c.planets.push([OTHER, txt(other[1], 60) || "Другая", "", txt(other[3], 2000), ""]); // «Другая» всегда есть и всегда последняя
+  c.types = (Array.isArray(o.types) ? o.types : D.types).slice(0, 100).map(t => [txt(t?.[0], 2), txt(t?.[1], 200)]);
+  c.shop = (Array.isArray(o.shop) ? o.shop : D.shop).slice(0, 300).map(x => cfgItem(x, cats.includes(x?.cat) ? x.cat : "tools"));
+  c.cls = {};
+  const src = o.cls && typeof o.cls === "object" ? o.cls : D.cls;
+  for (const k of CLASSES.map(x => x.id)) if (Array.isArray(src[k])) c.cls[k] = src[k].slice(0, 30).map(x => cfgItem(x, "cls"));
+  return c;
+}
+// Ошибки, из-за которых сохранять нельзя (пустые названия, неверные или повторные коды).
+export function configErrors(c) {
+  const e = [], seen = new Set(), tseen = new Set(), ids = new Set();
+  c.planets.forEach((p, i) => {
+    const w = `Планета №${i + 1}${p[1] ? ` «${p[1]}»` : ""}`;
+    if (!p[1]) e.push(`${w}: нет названия`);
+    if (p[0] !== OTHER && !pcodeOk(p[0])) e.push(`${w}: код в виде AA-00-0000`);
+    else if (seen.has(p[0])) e.push(`${w}: код ${p[0]} уже занят`);
+    seen.add(p[0]);
+  });
+  if (c.planets.length < 2) e.push("Нужна хотя бы одна планета, кроме «Другой»");
+  c.types.forEach((t, i) => {
+    if (!/^\d\d$/.test(t[0])) e.push(`Код типа №${i + 1}: нужны ровно две цифры`);
+    else if (tseen.has(t[0])) e.push(`Код типа ${t[0]} повторяется`);
+    if (!t[1]) e.push(`Код типа ${t[0] || "№" + (i + 1)}: нет описания`);
+    tseen.add(t[0]);
+  });
+  for (const x of [...c.shop, ...Object.values(c.cls).flat()]) {
+    if (!x.n) e.push("Магазин: у предмета нет названия");
+    if (ids.has(x.id)) e.push(`Магазин: предмет «${x.n}» повторяется`);
+    ids.add(x.id);
+  }
+  return [...new Set(e)];
+}
+// Подставить настройки в правила (на странице и на сервере). null — вернуть значения по умолчанию.
+export function setConfig(o) {
+  const c = normalizeConfig(o);
+  SHOP_BUDGET = c.budget; PLANETS = c.planets; PLANET_TYPES = c.types; SHOP = c.shop; CLASS_ITEMS = c.cls;
+  return c;
+}
+export const getConfig = () => JSON.parse(JSON.stringify({ budget: SHOP_BUDGET, planets: PLANETS, types: PLANET_TYPES, shop: SHOP, cls: CLASS_ITEMS }));
+export const defaultConfig = () => normalizeConfig(DEFAULTS);
