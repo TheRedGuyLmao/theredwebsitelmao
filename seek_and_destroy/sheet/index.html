@@ -8,6 +8,8 @@ if (location.protocol === "http:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Чарник авантюриста ИАБ</title>
+<link rel="icon" type="image/png" sizes="64x64" href="../sheet/img/icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../sheet/img/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -35,6 +37,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-se
 h1,h2,h3,.num{font-family:"Exo 2",Inter,sans-serif}
 .top{background:var(--teal);color:#fff;padding:16px max(5vw,16px) 72px}
 .top .in{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 20px}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.logo{height:clamp(44px,8vw,64px);width:auto;flex:none;filter:brightness(0) invert(1)} /* лого белым на бирюзе; цветное — убрать filter */
 .top h1{margin:0;font-size:clamp(28px,5vw,42px);line-height:1.05;letter-spacing:-.02em;font-weight:800}
 .top p{margin:4px 0 0;opacity:.85;font-size:15px}
 #who{font-size:14px;opacity:.9;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -113,7 +117,7 @@ h3{margin:0;font-size:19px}
 .at header .num{font-size:28px;font-weight:800}
 .at header small{display:block;font:500 13px Inter,sans-serif;color:var(--mute)}
 .sk{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
-.sk .sn{flex:1 1 8em;font-size:15px;line-height:1.25}
+.sk .sn{flex:1 1 6em;font-size:15px;line-height:1.25}
 .sk .sn small{display:block;color:var(--mute);font-size:13px}
 .sk .tot{font:800 20px "Exo 2",sans-serif;min-width:28px;text-align:right}
 .sk.sig .tot,.sk.sig .star{color:var(--acc)}
@@ -142,6 +146,49 @@ h3{margin:0;font-size:19px}
 .tag.acc{background:none;border:1px solid var(--acc);color:var(--acc)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:16px}
 .banner{background:var(--teal2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+/* кубик */
+#dicefab{position:fixed;right:16px;bottom:16px;z-index:6;display:flex;align-items:center;gap:6px;font-size:22px;border-radius:24px;padding:0 16px;box-shadow:0 6px 20px #0006;background:var(--teal);color:#fff;border-color:var(--teal)}
+#dicefab span{font:600 15px Inter,sans-serif}
+#dicefab i{font:700 12px Inter,sans-serif;font-style:normal;background:var(--acc);color:#fff;border-radius:10px;padding:1px 7px}
+body:has(.save) #dicefab,body:has(.save) #dice{bottom:76px}
+#dice{position:fixed;right:16px;bottom:16px;z-index:6;width:min(400px,calc(100vw - 32px));max-height:min(620px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px #0008}
+#dice[hidden],#dicefab[hidden]{display:none}
+#dice header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#dice header b{flex:1;font:800 17px "Exo 2",sans-serif}
+#dice header button{min-height:34px;padding:0 10px}
+.dlog{flex:1 1 auto;overflow-y:auto;padding:4px 12px;min-height:90px}
+.droll{padding:8px 6px;border-bottom:1px solid var(--line);opacity:.7}
+.droll:last-child{opacity:1;background:var(--teal2);border-radius:8px;border-bottom:0}
+.das{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.das select{flex:1;min-width:0}
+.droll.new{animation:dnew 1.2s ease-out}
+@keyframes dnew{from{background:var(--teal2)}to{background:transparent}}
+.droll p{margin:4px 0 0;color:var(--mute);font-size:14px;font-style:italic}
+.dtop{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:14px}
+.dtop b{overflow-wrap:anywhere}
+.dtop time{margin-left:auto;color:var(--mute);font-size:12px}
+.dtag{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--teal2);color:var(--mute)}
+.dres{display:flex;align-items:center;gap:10px;margin-top:6px}
+.dice{display:flex;gap:4px}
+.die{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;border:2px solid var(--teal);font:800 16px "Exo 2",sans-serif}
+.die.off{opacity:.35;text-decoration:line-through}
+.die.crit{border-color:#3fbf7f;color:#3fbf7f}
+.die.fail{border-color:var(--acc);color:var(--acc)}
+.dform{flex:1;font-size:13px;color:var(--mute)}
+.dx{display:block;font-weight:700}
+.dx.up{color:#3fbf7f}
+.dx.down{color:var(--acc)}
+.dtot{font:800 28px "Exo 2",sans-serif;min-width:40px;text-align:right}
+.dctl{padding:10px 12px;border-top:1px solid var(--line);display:grid;gap:8px}
+.dseg{display:flex;gap:4px}
+.dseg button{flex:1;min-height:36px;padding:0 6px;font-size:13px}
+.dseg button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.dhint{margin:-2px 0 0;font-size:12px;color:var(--mute)}
+.drow{display:flex;gap:6px}
+.drow select{flex:1;min-width:0}
+.drow input{width:64px;text-align:center}
+.drow button{flex:0 0 auto}
+.skd{min-height:32px;width:32px;padding:0;font-size:15px;order:9;flex:none}
 .toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
 .toast.on{opacity:1}
 .toast.bad{background:var(--acc);color:#fff}
@@ -255,6 +302,15 @@ input.bad{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .wcur .coins label{display:flex;align-items:center;gap:3px;margin:0;font-size:12px;color:var(--mute)}
 .wcur .coins .win{width:4.5em}
 .wcur .x{min-height:30px;width:30px;padding:0}
+.mops{display:flex;gap:6px;margin:0 0 10px}
+.mops button{flex:1}
+.mlog{flex-basis:100%;border-top:1px solid var(--line);padding-top:6px}
+.mlog summary{cursor:pointer;color:var(--mute);font-size:14px}
+.mlog div{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;align-items:baseline;padding:4px 0;font-size:14px;border-bottom:1px dashed var(--line)}
+.mlog time{color:var(--mute);font-size:12px}
+.mlog b.up{color:var(--teal)}
+.mlog b.down{color:var(--acc)}
+.mlog span{color:var(--ink);overflow-wrap:anywhere}
 .wallet .wadd{width:auto;min-height:38px;margin:0}
 .wtot small{display:block;font-size:12px;color:var(--mute)}
 .wtot b{font:700 16px "Exo 2",sans-serif}
@@ -342,7 +398,7 @@ dialog .panel>.nav{position:sticky;bottom:calc(-1 * clamp(16px,3vw,26px));margin
 </head>
 <body class="space">
 <header class="top"><div class="in">
-  <div><h1>Личное дело авантюриста</h1><p>Интергалактическое Авантюристское Бюро</p></div>
+  <div class="brand"><img class="logo" src="../sheet/img/logo.png" alt="ИАБ" width="352" height="160"><div><h1>Личное дело авантюриста</h1><p>Интергалактическое Авантюристское Бюро</p></div></div>
   <div id="who"></div>
 </div></header>
 <main class="wrap" id="app"><div class="panel">Загрузка…</div></main>

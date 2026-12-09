@@ -282,18 +282,20 @@ export const CLASSES = [
     mods: { end: 1, equi: 1, mag: -1 }, wpn: [{ n: "Пистолет Лексингтон", d: "Магазин: 21/21 патр." }], inv: ["Магазин для Лексингтона, 21 патр. (3 шт.)"], imp: 3, spl: 0 },
 ];
 
-const TEXT = ["name", "sex", "dob", "planet", "pname", "pdesc", "pcode", "race", "prof", "h", "w", "look", "photo",
+const TEXT = ["name", "sex", "dob", "planet", "pname", "pdesc", "pcode", "race", "rtr", "prof", "h", "w", "look", "photo",
   "ideals", "traits", "bonds", "flaws", "bio", "why", "notes", "gm"];
 // Что игрок может менять сам после регистрации (плюс инвентарь и кредиты):
-const AFTER = ["look", "photo", "ideals", "traits", "bonds", "flaws", "bio", "why", "notes"];
+const AFTER = ["rtr", "look", "photo", "ideals", "traits", "bonds", "flaws", "bio", "why", "notes"];
 
 export const blank = () => ({
   created: false, lvl: 1,
+  rtr: "", // особенности расы — игрок описывает сам
+  mlog: [], // история денег: { t — когда, v — «+50 ¤», why — причина }
   name: "", sex: "", dob: "", planet: "AJ-01-0001", pname: "", pdesc: "", pcode: "", race: "", prof: "", cls: "", pack: "", kit: "", h: "", w: "",
   look: "", photo: "",
   attr: { int: 1, psy: 1, phy: 1, mot: 1 }, faith: "", sig: "",
   ideals: "", traits: "", bonds: "", flaws: "", bio: "", why: "",
-  rk: {}, sp: 0, cr: 500, wal: {}, xch: true, // xch — видна ли игроку кнопка «Обмен валют» (выключает мастер)
+  rk: {}, sp: 0, cr: 500, wal: {}, xch: false, // xch — видна ли игроку кнопка «Обмен валют» (по умолчанию нет, включает мастер)
   inv: [], wpn: [], imp: [], spl: [],
   shop: {}, shopGot: [], shopCr: 0, // корзина магазина (id → сколько), что из неё выдано и сколько остатка легло на счёт
   notes: "", gm: "",
@@ -315,7 +317,7 @@ export function normalize(o) {
   s.cr = int(o.cr, -999999999, 999999999, 500);
   // Другие валюты — только те, что выдал мастер (есть ключ — валюта видна у игрока).
   const w = o.wal && typeof o.wal === "object" ? o.wal : {};
-  s.xch = o.xch !== false; // игрок сам не меняет: playerUpdate берёт прежнее значение
+  s.xch = o.xch === true; // по умолчанию выключено; игрок сам не меняет: playerUpdate берёт прежнее значение
   // Валюта, которой у игрока по нулям, пропадает (кроме кредитов).
   for (const id of ["rl", "eu"]) if (w[id] != null) { const v = int(w[id], -999999999, 999999999, 0); if (v) s.wal[id] = v; }
   if (w.mn && typeof w.mn === "object") { const m = { au: int(w.mn.au, 0, 999999999, 0), ag: int(w.mn.ag, 0, 999999999, 0), cu: int(w.mn.cu, 0, 999999999, 0) }; if (m.au || m.ag || m.cu) s.wal.mn = m; }
@@ -341,6 +343,7 @@ export function normalize(o) {
   // Корзина: только то, что есть в магазине для этого класса (предметы чужого класса выпадают).
   for (const x of shopFor(s)) { const q = int(o.shop?.[x.id], 0, x.max, 0); if (q) s.shop[x.id] = q; }
   s.shopCr = int(o.shopCr, 0, SHOP_BUDGET, 0);
+  s.mlog = list(o.mlog).slice(-100).map(x => ({ t: int(x?.t, 0, 9e15, 0), v: String(x?.v ?? "").slice(0, 60), why: String(x?.why ?? "").slice(0, 200) }));
   s.shopGot = list(o.shopGot).slice(0, 100).map(x => ({ to: ["inv", "wpn", "imp", "spl"].includes(x?.to) ? x.to : "inv", n: String(x?.n ?? "").slice(0, 300) }));
   return s;
 }
@@ -361,8 +364,8 @@ export const profName = s => classOf(s)?.name || s.prof;
 // Прибавка класса к навыку (может быть отрицательной).
 export const mod = (s, id) => classOf(s)?.mods[id] || 0;
 export const eff = (s, k) => s.attr[k] + (faithOf(s)?.attr === k ? 1 : 0);
-export const cap = (s, id) => s.attr[attrOf(id)] + (s.sig === id ? 1 : 0);
-// Коронный навык даёт +1 к значению (и его предел прокачки тоже на 1 выше — см. cap).
+export const cap = (s, id) => s.attr[attrOf(id)] + (s.sig === id ? 2 : 0);
+// Коронный навык даёт +1 к значению, а предел прокачки у него на 2 выше (см. cap).
 export const sigBonus = (s, id) => s.sig === id ? 1 : 0;
 export const skill = (s, id) => Math.max(0, eff(s, attrOf(id)) + (s.rk[id] || 0) + mod(s, id) + sigBonus(s, id));
 // Потолок навыка: значение, когда в него вложено максимум очков.
@@ -497,7 +500,7 @@ export function playerUpdate(oldS, inc) {
     return n;
   }
   for (const k of AFTER) n[k] = inc[k];
-  n.inv = inc.inv; n.wpn = inc.wpn; n.cr = inc.cr;
+  n.inv = inc.inv; n.wpn = inc.wpn; n.cr = inc.cr; n.mlog = inc.mlog;
   // Суммы в валютах игрок меняет сам, но новую валюту добавить не может — это делает мастер.
   // (обнулил — валюта пропадает: в присланном листе её уже нет)
   n.wal = {}; for (const id of Object.keys(old.wal)) if (id in inc.wal) n.wal[id] = inc.wal[id];
@@ -527,3 +530,39 @@ export const forPlayer = s => { const c = normalize(s); delete c.gm; return c; }
 export const summary = (login, s) => ({
   login, name: s.name, lvl: s.lvl, created: s.created, race: s.race, prof: profName(s), sp: s.sp, photo: s.photo ? 1 : 0,
 });
+
+/* ---------- Кубик d12 (по мотивам Cyberpunk RED) ----------
+   Бросок = d12 + навык (если бросают навык) + модификатор.
+   Выпало 12 — крит: бросаем ещё раз и прибавляем. Выпала 1 — провал: бросаем ещё раз и отнимаем.
+   С преимуществом бросаем два кубика и берём больший, с помехой — меньший.
+   Режимы: кто видит результат. Сам факт броска видят все. */
+export const DIE = 12, ROLL_KEEP = 100;
+export const ROLL_MODES = [
+  ["pub", "Публичный", "Результат видят все"],
+  ["gm", "Мастеру", "Результат видишь ты и мастер"],
+  ["self", "Скрытый", "Результат видишь только ты"],
+  ["blind", "Слепой", "Результат видит только мастер — даже ты не узнаешь"],
+];
+export const ROLL_ADV = [["", "Обычный"], ["adv", "Преимущество"], ["dis", "Помеха"]];
+// Честный d12 (без перекоса): и в браузере, и на сервере.
+export function d12() { const a = new Uint8Array(1); do crypto.getRandomValues(a); while (a[0] >= 252); return a[0] % DIE + 1; }
+// Мастер может бросить от имени игрока (req.as, s — лист этого игрока): в журнале имя персонажа и пометка «от мастера».
+export function makeRoll(s, req, me, rnd = d12) {
+  let mode = ROLL_MODES.some(x => x[0] === req?.mode) ? req.mode : "pub";
+  if (me.admin && (mode === "gm" || mode === "blind")) mode = "self"; // у мастера «мастеру» и «вслепую» — это и есть скрытый
+  const adv = req?.adv === "adv" || req?.adv === "dis" ? req.adv : "";
+  const sk = s && s.created ? SKILLS.find(x => x.id === req?.skill) : null;
+  const bonus = sk ? skill(s, sk.id) : 0, mod = int(req?.mod, -50, 50, 0);
+  const dice = adv ? [rnd(), rnd()] : [rnd()];
+  const kept = adv === "adv" ? Math.max(...dice) : adv === "dis" ? Math.min(...dice) : dice[0];
+  const x = kept === DIE ? rnd() : kept === 1 ? -rnd() : 0;
+  return { id: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), by: me.login,
+    who: me.admin ? (s ? s.name || String(req.as) : "Мастер") : (s?.name || me.login), gm: !!(me.admin && s), mode, adv, skill: sk?.name || "", bonus, mod, dice, kept, x, total: kept + x + bonus + mod };
+}
+// Что из броска видно этому человеку. Чужой скрытый бросок — только кто и когда.
+export function rollView(r, login, admin) {
+  const mine = r.by === login;
+  const see = r.mode === "pub" || (r.mode === "gm" && (mine || admin)) || (r.mode === "self" && mine) || (r.mode === "blind" && admin);
+  if (see) return { ...r, mine };
+  return { id: r.id, t: r.t, who: r.who, gm: r.gm, mode: r.mode, hidden: true, mine, ...(mine ? { skill: r.skill, adv: r.adv } : {}) };
+}

@@ -38,6 +38,9 @@ const net = {
   load: e => call("GET", q(e)),
   put: (e, s) => call("PUT", q(e), s),
   del: e => call("DELETE", q(e)),
+  rolls: () => call("GET", "api/rolls"),
+  roll: b => call("POST", "api/rolls", b),
+  clearRolls: () => call("DELETE", "api/rolls"),
 };
 
 /* ---------- демо без сервера: всё в этом браузере ---------- */
@@ -61,6 +64,7 @@ function demo() {
   const K = "iab-demo-v1";
   let db; try { db = JSON.parse(localStorage.getItem(K)); } catch {}
   if (!db || !db.s || !db.users) db = seed();
+  db.rolls ||= [];
   // Карту демо правит страница карты — её данные берём из хранилища, чтобы не перезаписать.
   const w = () => { try { const cur = JSON.parse(localStorage.getItem(K) || "{}"); db.map = cur.map; db.mapHist = cur.mapHist; localStorage.setItem(K, JSON.stringify(db)); } catch {} };
   const me = () => db.role === "admin" ? "theredguylmao" : "игрок";
@@ -80,6 +84,13 @@ function demo() {
     load: async e => later(R.normalize(db.s[e] || R.blank())),
     put: async (e, s) => { db.s[e] = R.adminUpdate(db.s[e], s); w(); return later(db.s[e]); },
     del: async e => { delete db.s[e]; db.users = db.users.filter(x => x !== e); w(); return later({ ok: true }); },
+    rolls: () => later(db.rolls.map(r => R.rollView(r, me(), db.role === "admin"))),
+    roll: async b => {
+      const A = db.role === "admin", s = A ? (b?.as && db.s[b.as] ? R.normalize(db.s[b.as]) : null) : R.normalize(db.s[me()] || R.blank());
+      db.rolls.unshift(R.makeRoll(s, b, { login: me(), admin: A })); db.rolls.splice(R.ROLL_KEEP); w();
+      return later(db.rolls.map(r => R.rollView(r, me(), A)));
+    },
+    clearRolls: async () => { db.rolls = []; w(); return later([]); },
   };
 }
 
@@ -101,7 +112,7 @@ async function detect() {
 const FL = {
   name: ["Полное Федеральное имя"], sex: ["Пол"], dob: ["Дата рождения", "ГГГГ-ММ-ДД, например 3030-01-21"],
   pname: ["Название планеты"], pcode: ["Код планеты", "СИСТЕМА-НН-НННН, например KR-07-1234. Можно оставить XX-00-0000"], pdesc: ["О планете", "Климат, природа, кто там живёт и чем она знаменита", 1],
-  race: ["Раса"], prof: ["Профессия"], h: ["Рост, см"], w: ["Вес, кг"],
+  race: ["Раса"], rtr: ["Особенности расы", "Чем выделяется твоя раса. Например, человек: руки, ноги, голова, кожа — ничего особенного", 1], prof: ["Профессия"], h: ["Рост, см"], w: ["Вес, кг"],
   look: ["Внешность", "Лицо, одежда, особые приметы, как он звучит и пахнет", 1],
   ideals: ["Идеалы", "Во что персонаж верит и за что готов бороться", 1],
   traits: ["Свойства личности", "Привычки, манеры, как он ведёт себя с людьми", 1],
@@ -111,7 +122,7 @@ const FL = {
   notes: ["Заметки игрока", "", 1],
   gm: ["Заметки мастера", "Игрок их не видит", 1],
 };
-const WIDE = ["look", "pdesc", "bio", "notes", "gm"];
+const WIDE = ["look", "pdesc", "rtr", "bio", "notes", "gm"];
 const ptypeLine = () => { const t = S.pcode.length >= 5 ? R.planetType(S.pcode) : ""; return t ? `${S.pcode.slice(3, 5)} — ${t}` : S.pcode.length >= 5 ? "Такого числа нет в списке — уточни у мастера" : ""; };
 const ageLine = () => { const n = R.age(S.dob); return n === null ? "" : `Возраст: ${R.ageText(n)}`; };
 function fld(k, cls = "") {
@@ -164,12 +175,13 @@ function attrGrid(m) {
     return `<div class="at">${head}${a.skills.map(([id, n]) => {
       const r = S.rk[id] || 0, c = R.cap(S, id), sig = S.sig === id;
       let ctl = "";
+      const die = (m === "player" || m === "admin") && S.created ? `<button class="skd" data-act="skroll" data-id="${id}" title="Бросить d12 + ${n}" aria-label="Бросить d12 + ${n}">🎲</button>` : "";
       if (m === "player" && S.sp > 0) ctl = `<button data-act="up" data-id="${id}"${r >= c ? " disabled" : ""} aria-label="Прокачать: ${n}" style="width:38px;padding:0;font-size:18px">+</button>`;
       if (m === "admin") ctl = `<div class="step"><button data-act="ark" data-id="${id}" data-d="-1" aria-label="${n} меньше">−</button><span class="num">${r}</span><button data-act="ark" data-id="${id}" data-d="1" aria-label="${n} больше">+</button></div>`;
       const md = R.mod(S, id), cl = md ? `класс ${md > 0 ? "+" : "−"}${Math.abs(md)}` : "";
       const note = m === "pick" ? [sig ? "коронный +1" : "", cl].filter(Boolean).join(" · ") : [sig ? "коронный +1" : "", `вложено ${r} из ${c}`, cl].filter(Boolean).join(" · ");
       const tot = m === "pick" ? R.skill(S, id) : `${R.skill(S, id)}<small title="Потолок навыка">/${R.ceil(S, id)}</small>`;
-      const inner = `${sig || m === "pick" ? `<span class="star" aria-hidden="true">★</span>` : ""}<span class="sn">${n}${note ? `<small>${note}</small>` : ""}</span>${ctl}<span class="tot">${tot}</span>`;
+      const inner = `${sig || m === "pick" ? `<span class="star" aria-hidden="true">★</span>` : ""}<span class="sn">${n}${note ? `<small>${note}</small>` : ""}</span>${ctl}<span class="tot">${tot}</span>${die}`;
       return m === "pick"
         ? `<button class="sk${sig ? " sig" : ""}" data-act="sig" data-id="${id}" data-skill="${id}" aria-pressed="${sig}" style="width:100%;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;min-height:48px;background:${sig ? "var(--teal2)" : "none"}">${inner}</button>`
         : `<div class="sk${sig ? " sig" : ""}" data-skill="${id}" tabindex="0">${inner}</div>`;
@@ -181,7 +193,7 @@ function idCard(m) {
   const A = m === "admin", f = R.faithOf(S), h = R.humanity(S), cn = R.connection(S);
   const fact = (l, v) => `<div><dt>${l}</dt><dd>${esc(v || "—")}</dd></div>`;
   const top = A
-    ? `<div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${S.planet === R.OTHER ? fld("pname") + fld("pcode") + fld("pdesc", "wide") : ""}${fld("race")}${clsSel()}${packSel()}${fld("h")}${fld("w")}${faithSel()}${sigSel()}${num("sp", "Очки навыков")}</div>`
+    ? `<div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${S.planet === R.OTHER ? fld("pname") + fld("pcode") + fld("pdesc", "wide") : ""}${fld("race")}${fld("rtr", "wide")}${clsSel()}${packSel()}${fld("h")}${fld("w")}${faithSel()}${sigSel()}${num("sp", "Очки навыков")}</div>`
     : `<h2 class="nm">${esc(S.name || "Без имени")}</h2><p class="sub">${esc([S.race, R.profName(S), S.sex].filter(Boolean).join(" · ") || "—")}</p>
        <dl class="facts">${fact("Дата рождения", S.dob && (R.age(S.dob) !== null ? `${S.dob} · ${R.ageText(R.age(S.dob))}` : S.dob))}${fact("Планета", `${R.planetName(S)} · ${R.planetCode(S)}`)}${fact("Рост", S.h && S.h + " см")}${fact("Вес", S.w && S.w + " кг")}${fact("Вера", f ? `${f.name}: ${f.perk}, +1 ${short(f.attr)}` : "")}</dl>`;
   return `<section class="panel idc">${photo(m !== "view")}<div>${top}</div>
@@ -196,19 +208,52 @@ function idCard(m) {
 const fmt = v => (Math.round(v * 100) / 100).toLocaleString("ru-RU");
 function walletRow(m) {
   const A = m === "admin", ed = m !== "view", w = S.wal || {};
-  const n = (k, v, lbl) => ed ? `<input class="win" data-w="${k}" inputmode="numeric" value="${esc(v)}" aria-label="${esc(lbl)}">` : `<b>${esc(v)}</b>`;
+
   const chip = (id, body) => { const c = R.curOf(id); return `<div class="wcur"><span class="sign">${c.sign}</span><small>${c.name}</small>${body}${A ? `<button class="x" data-act="wdel" data-c="${id}" aria-label="Забрать валюту «${c.name}»">✕</button>` : ""}</div>`; };
   // Кредиты есть у всех — первое окошко, без ✕.
-  const crChip = `<div class="wcur"><span class="sign">¤</span><small>Кредиты</small>${ed ? `<input class="win" data-k="cr" data-n="1" inputmode="numeric" value="${esc(S.cr)}" aria-label="Кредиты">` : `<b>${esc(S.cr)}</b>`}</div>`;
-  const chips = ["rl", "mn", "eu"].filter(id => id in w).map(id => id === "mn"
-    ? chip("mn", `<span class="coins">${R.COINS.map(([k, name, short]) => `<label>${n("mn." + k, w.mn[k], name)}<span>${short}</span></label>`).join("")}</span>`)
-    : chip(id, n(id, w[id], R.curOf(id).name)));
+  const crChip = `<div class="wcur"><span class="sign">¤</span><small>Кредиты</small><b>${fmt(S.cr)}</b></div>`;
+  const chips = ["rl", "mn", "eu"].filter(id => id in w).map(id => chip(id, `<b>${id === "mn" ? R.coinsText(R.copper(w.mn)) : fmt(w[id])}</b>`));
   const add = A ? R.CURRENCIES.filter(c => c.id !== "cr" && !(c.id in w)) : [];
+  const log = (S.mlog || []).slice(-30).reverse();
   return `<div class="wallet">${crChip}${chips.join("")}
+    ${ed ? `<button class="sm pri" data-act="money">Изменить</button>` : ""}
     ${add.length ? `<select class="wadd" data-wadd="1" aria-label="Выдать валюту"><option value="">+ Выдать валюту</option>${add.map(c => `<option value="${c.id}">${c.sign} ${c.name}</option>`).join("")}</select>` : ""}
     ${chips.length ? `<div class="wtot"><small>Всё в кредитах</small><b id="wtot">≈ ${fmt(R.walletCredits(S))} ¤</b></div>` : ""}
-    ${A ? `<label class="chk wxch" title="Обменять валюту можно не везде — выключи, и у игрока не будет кнопки обмена"><input type="checkbox" data-xch="1"${S.xch ? " checked" : ""}> Обмен у игрока</label>` : ""}
-    ${A || S.xch ? `<button class="sm" data-act="conv" data-ed="${ed ? 1 : ""}" data-a="${A ? 1 : ""}">⇄ ${ed ? "Обмен валют" : "Конвертер валют"}</button>` : ""}</div>`;
+    ${A ? `<label class="chk wxch" title="Обменять валюту можно не везде — включи, когда игрок там, где есть обменник"><input type="checkbox" data-xch="1"${S.xch ? " checked" : ""}> Обмен у игрока</label>` : ""}
+    ${A || S.xch ? `<button class="sm" data-act="conv" data-ed="${ed ? 1 : ""}" data-a="${A ? 1 : ""}">⇄ ${ed ? "Обмен валют" : "Конвертер валют"}</button>` : ""}
+    ${log.length ? `<details class="mlog"><summary>История денег (${S.mlog.length})</summary>${log.map(x => `<div><time>${new Date(x.t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</time><b class="${x.v.startsWith("−") ? "down" : "up"}">${esc(x.v)}</b><span>${esc(x.why || "—")}</span></div>`).join("")}</details>` : ""}</div>`;
+}
+// Деньги: добавить, отнять или установить сумму в любой валюте — с причиной («Купил штаны»). Всё пишется в историю.
+let mny = { cur: "cr", op: "add", n: "", unit: "cu", why: "" };
+const mlogAdd = (v, why) => { S.mlog = [...(S.mlog || []), { t: Date.now(), v, why }].slice(-100); };
+function mnyCalc(A) {
+  const has2 = id => id === "cr" || id in (S.wal || {}), u = mny.cur === "mn" ? R.COINS.find(c => c[0] === mny.unit)[3] : 1;
+  const n = Math.floor(+String(mny.n).replace(",", ".") || 0) * u, before = has2(mny.cur) ? balOf(mny.cur) : 0;
+  const after = mny.op === "add" ? before + n : mny.op === "sub" ? before - n : n;
+  let err = "";
+  if (!has2(mny.cur) && !A) err = "Этой валюты у тебя нет — её выдаёт мастер";
+  else if (mny.op !== "set" && n <= 0) err = "Впиши сумму больше нуля";
+  else if (n < 0) err = "Сумма не может быть меньше нуля";
+  else if (after < 0) err = `Не хватает: на счету ${balText(mny.cur, before)}`;
+  return { n, before, after, err };
+}
+function moneyOut(A) {
+  const c = mnyCalc(A);
+  return `<div class="cvacc"><div><small>Было</small>${balText(mny.cur, c.before)}</div><div><small>Станет</small><b>${balText(mny.cur, c.after)}</b></div></div>${c.err && mny.n !== "" ? `<p class="cverr">${esc(c.err)}</p>` : ""}`;
+}
+function moneyRefresh(A) { const o = $("#mnyout"); if (o) o.innerHTML = moneyOut(A); const b = $("#mnydo"); if (b) b.disabled = !!mnyCalc(A).err; }
+function moneyDlg(A) {
+  const curs = R.CURRENCIES.filter(c => A || c.id === "cr" || c.id in (S.wal || {}));
+  if (!curs.some(c => c.id === mny.cur)) mny.cur = "cr";
+  const ops = [["add", "Добавить"], ["sub", "Отнять"], ["set", "Установить"]];
+  dialog(`<h2 class="stepH">Деньги</h2><p class="hint">Добавь, отними или поставь точную сумму. Причина попадёт в историю — например, «Купил штаны».</p>
+    <div class="mops" role="radiogroup">${ops.map(([k, l]) => `<button data-act="mnyop" data-op="${k}" class="${mny.op === k ? "pri" : ""}" role="radio" aria-checked="${mny.op === k}">${l}</button>`).join("")}</div>
+    <div class="f cvf"><label>Валюта<select data-mny="cur">${curs.map(c => opt(c.id, `${c.sign} ${c.name}`, mny.cur)).join("")}</select></label>
+      <label>Сумма<input data-mny="n" inputmode="numeric" value="${esc(mny.n)}" placeholder="0"></label>
+      ${mny.cur === "mn" ? `<label>Монеты<select data-mny="unit">${R.COINS.map(([k, name]) => opt(k, name, mny.unit)).join("")}</select></label>` : "<span></span>"}
+      <label class="wide">Причина<input data-mny="why" value="${esc(mny.why)}" maxlength="200" placeholder="Например: купил штаны"></label></div>
+    <div id="mnyout">${moneyOut(A)}</div>`,
+    `<button data-act="dclose">Отмена</button><button class="pri" data-act="mnydo" data-a="${A ? 1 : ""}" id="mnydo"${mnyCalc(A).err ? " disabled" : ""}>Готово</button>`);
 }
 // Конвертер и обмен: «из» какой валюты, сколько, «в» какую. В листе с правом правки — кнопка «Обменять»:
 // сумма снимается со счёта игрока, результат (округлённый вниз до целых) добавляется к другой валюте.
@@ -328,7 +373,7 @@ function sheetBody(m) {
   const A = m === "admin", P = m === "player", V = m === "view";
   const hint = P ? (S.sp ? `У тебя ${S.sp} ${pl(S.sp, ["очко", "очка", "очков"])} навыков: жми «+» у навыка. Справа — значение навыка и его потолок.` : "Очки навыков выдаёт мастер. Справа — значение навыка и его потолок. Характеристики заморожены.")
     : A ? "Мастер меняет всё: характеристики (заголовки) и вложенные очки навыков (строки). Число справа — значение навыка и его потолок." : "Навык = характеристика + вложенные очки + бонус класса. Справа — значение и потолок.";
-  const pers = ["ideals", "traits", "bonds", "flaws", "look", "bio"];
+  const pers = ["ideals", "traits", "bonds", "flaws", "look", "rtr", "bio"];
   const ownPlanet = !A && S.planet === R.OTHER ? `<div class="box wide"><h3>${esc(R.planetName(S))}<span>родная планета</span></h3><p>${esc(S.pdesc || "—")}</p></div>` : "";
   const invView = `<div class="two">${listBox("wpn", "Оружие", "+ Добавить оружие", !V)}${listBox("inv", "Предметы", "+ Добавить предмет", !V)}</div>`;
   const bar = P ? `<div class="pbar"><button data-act="reopenask">Изменить персонажа</button><button class="warn" data-act="resetask">Начать заново</button></div>` : "";
@@ -363,7 +408,7 @@ const freeNote = (k, c) => !freeLeft(k, c) ? "" : c?.[k] ? `<p class="hint" styl
   : c?.any ? `<p class="hint" style="margin:0 0 8px">Класс ${esc(c.name)}: ${picksText(c)} бесплатно — одно из двух, добавляет мастер. Больше — за кредиты.</p>` : "";
 const STEP = [
   () => `<h2 class="stepH">Кто ты?</h2><p class="hint">Основное из досье. После регистрации эти данные меняет только мастер.</p>
-    <div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${planetInfo()}${fld("race")}${fld("h")}${fld("w")}</div>`,
+    <div class="f">${fld("name", "wide")}${fld("sex")}${fld("dob")}${planetSel()}${planetInfo()}${fld("race")}${fld("h")}${fld("w")}${fld("rtr", "wide")}</div>`,
   () => `<h2 class="stepH">Как ты выглядишь?</h2><p class="hint">Портрет и описание можно поменять и после регистрации.</p>
     <div class="idc">${photo(true)}<div class="f">${fld("look", "wide")}</div></div>`,
   () => {
@@ -492,6 +537,7 @@ function render() {
   else body = sheetBody("player");
   app.innerHTML = body + banner() + saveBar();
   grow(app);
+  if (diceOn) diceSync(); // «Бросает» и навыки в кубике зависят от открытого листа
   scrollTo(0, y);
 }
 // Лист так, как его видит игрок: без заметок мастера, всё закрыто от нажатий.
@@ -508,6 +554,7 @@ function header() {
   $("#who").innerHTML = mapBtn + (API.demo
     ? `<span>Демо:</span><button data-act="role" data-r="player" class="${ME.admin ? "" : "on"}">Игрок</button><button data-act="role" data-r="admin" class="${ME.admin ? "on" : ""}">Мастер</button><button data-act="reset">Сбросить</button>`
     : ME ? `<span>${esc(ME.admin ? `${ME.name || ME.login} [мастер]` : `${ME.login} · игрок`)}</span><button data-act="logout">Выйти</button>` : "");
+  rolls = []; rollsFirst = true; diceSync(); pollRolls();
 }
 async function home() {
   open = {}; peek = false; dirty = false; delArm = false; editing = "";
@@ -543,7 +590,17 @@ addEventListener("resize", () => grow(document));
 
 document.addEventListener("input", e => {
   const t = e.target;
+  if (e.target.dataset.dice) {
+    const k = e.target.dataset.dice;
+    if (k === "as") { das = e.target.value; dskill = ""; diceSync(); } else if (k === "skill") dskill = e.target.value; else dmod = e.target.value;
+    return;
+  }
   if (t.tagName === "TEXTAREA") growOne(t);
+  if (t.dataset.mny) {
+    mny[t.dataset.mny] = t.value; const A = !!$("#mnydo")?.dataset.a;
+    if (t.dataset.mny === "cur") return moneyDlg(A);
+    return moneyRefresh(A);
+  }
   if (t.dataset.cv) { cv[t.dataset.cv] = t.dataset.cv === "n" ? (parseFloat(t.value.replace(",", ".")) || 0) : t.value; cvRefresh(); return; }
   if (t.dataset.xch) { S.xch = t.checked; markDirty(); toast(S.xch ? "Игрок сможет менять валюту. Нажмите «Сохранить»." : "Кнопка обмена у игрока скрыта. Нажмите «Сохранить»."); return; }
   if (t.dataset.wadd) { if (t.value) { S.wal[t.value] = t.value === "mn" ? { au: 0, ag: 0, cu: 0 } : 0; markDirty(); render(); toast("Впиши сумму и нажми «Сохранить». С нулём валюта не сохранится."); } return; }
@@ -639,6 +696,12 @@ document.addEventListener("click", async e => {
   const a = b.dataset.act, d = +b.dataset.d || 0;
   try {
     switch (a) {
+      case "dice": diceOn = !diceOn; diceNew = 0; rollFresh = ""; diceSync(); break;
+      case "dmode": dset.mode = b.dataset.v; dsave(); diceSync(); break;
+      case "dadv": dset.adv = b.dataset.v; dsave(); diceSync(); break;
+      case "droll": await doRoll(); break;
+      case "skroll": await doRoll(b.dataset.id, mode === "edit" ? editing : undefined); break;
+      case "dclear": if (confirm("Очистить журнал бросков у всех?")) { rolls = await API.clearRolls(); diceSync(); toast("Журнал очищен"); } break;
       case "role": API.setRole(b.dataset.r); ME = await API.me(); header(); await home(); scrollTo(0, 0); break;
       case "reset": API.reset(); ME = await API.me(); header(); await home(); toast("Демо сброшено"); break;
       case "go": {
@@ -723,6 +786,18 @@ document.addEventListener("click", async e => {
       }
       case "wdel": delete S.wal[b.dataset.c]; dirty = true; render(); toast("Валюта убрана. Нажмите «Сохранить»."); break;
       case "conv": convDlg(!!b.dataset.ed, !!b.dataset.a); break;
+      case "money": mny = { cur: "cr", op: "add", n: "", unit: "cu", why: "" }; moneyDlg(mode === "edit"); break;
+      case "mnyop": mny.op = b.dataset.op; moneyDlg(!!$("#mnydo")?.dataset.a); break;
+      case "mnydo": {
+        const A = !!b.dataset.a, c = mnyCalc(A); if (c.err) break;
+        if (mny.cur !== "cr" && !(mny.cur in S.wal)) S.wal[mny.cur] = mny.cur === "mn" ? { au: 0, ag: 0, cu: 0 } : 0;
+        setBal(mny.cur, c.after);
+        if (mny.cur !== "cr" && !balOf(mny.cur)) delete S.wal[mny.cur];
+        const d2 = c.after - c.before, sign = R.curOf(mny.cur).sign, txt = v => mny.cur === "mn" ? R.coinsText(v) : `${fmt(v)} ${sign}`;
+        mlogAdd(mny.op === "set" ? `= ${txt(c.after)}` : `${d2 < 0 ? "−" : "+"}${txt(Math.abs(d2))}`, mny.why.trim());
+        $("#dlg").close(); if (mode === "wiz") draftSoon(); else dirty = true; render();
+        toast(`${mny.op === "set" ? "Установлено" : d2 < 0 ? "Отнято" : "Добавлено"}. Нажми «Сохранить».`); break;
+      }
       case "cvdo": {
         const c = cvCalc(); if (c.err) break;
         const to = R.curOf(cv.to), gave = UNITS.find(x => x[0] === cv.u);
@@ -730,6 +805,7 @@ document.addEventListener("click", async e => {
         if (!has(cv.to)) S.wal[cv.to] = cv.to === "mn" ? { au: 0, ag: 0, cu: 0 } : 0;
         setBal(cv.to, balOf(cv.to) + c.got);
         if (c.from !== "cr" && !balOf(c.from)) delete S.wal[c.from]; // потратил всё — валюта пропадает
+        mlogAdd(`−${c.from === "mn" ? R.coinsText(c.base) : `${fmt(c.base)} ${R.curOf(c.from).sign}`} → +${cv.to === "mn" ? R.coinsText(c.got) : `${fmt(c.got)} ${to.sign}`}`, "Обмен валют");
         dirty = true; $("#dlg").close(); render();
         toast(`Обмен: ${fmt(cv.n)} ${gave[1].split(" ")[0]} → ${cv.to === "mn" ? R.coinsText(c.got) : `${fmt(c.got)} ${to.sign}`}. Нажми «Сохранить».`); break;
       }
@@ -751,7 +827,7 @@ document.addEventListener("click", async e => {
       }
       case "savesheet": S = mode === "edit" ? await API.put(editing, S) : await API.save(S); dirty = false; render(); toast("Сохранено"); break;
       case "revert": dirty = false; S = mode === "edit" ? await API.load(editing) : await API.sheet(); render(); break;
-      case "open": {
+      case "open": { das = null; dskill = "";
         const who = b.dataset.e;
         try { S = await API.load(who); }
         catch (err) { list = list.filter(p => p.login !== who); render(); throw err; } // игрок уже удалён — убираем его из списка
@@ -831,3 +907,89 @@ $("#dlg").addEventListener("close", () => { if (S) render(); });
   if (!ME) { app.innerHTML = loginView(); return; }
   try { await home(); } catch (err) { app.innerHTML = `<div class="panel"><h2 style="margin-top:0">Ошибка</h2><p>${esc(err.message)}</p></div>`; }
 })();
+
+/* ---------- кубик d12 ---------- */
+// Панель справа внизу: журнал бросков (видят все вошедшие) и кнопка «Бросить».
+// У навыков в листе — свой 🎲: бросок сразу с прибавкой навыка, в режиме, выбранном в панели.
+let das = null; // мастер бросает от имени: null — по умолчанию (открытый игрок или сам мастер), "" — мастер, иначе логин
+let rolls = [], diceOn = false, diceNew = 0, rollBusy = false, rollFresh = "", diceT = 0, dskill = "", dmod = "";
+let dset = { mode: "pub", adv: "" };
+try { Object.assign(dset, JSON.parse(localStorage.getItem("iab-dice") || "{}")); } catch {}
+const dsave = () => { try { localStorage.setItem("iab-dice", JSON.stringify(dset)); } catch {} };
+const sgn = n => n < 0 ? "−" : "+";
+function rollRow(r) {
+  const time = new Date(r.t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const md = R.ROLL_MODES.find(x => x[0] === r.mode), av = R.ROLL_ADV.find(x => x[0] === r.adv);
+  const tags = [r.gm ? "от мастера" : "", r.mode !== "pub" ? md?.[1] : "", r.adv ? av?.[1] : ""].filter(Boolean).map(t => `<span class="dtag">${esc(t)}</span>`).join("");
+  const top = `<div class="dtop"><b>${esc(r.who)}</b>${tags}<time>${time}</time></div>`;
+  const cls = `droll${r.id === rollFresh ? " new" : ""}`;
+  if (r.hidden) return `<div class="${cls} hid">${top}<p>${r.mine ? `${r.skill ? esc(r.skill) + " · " : ""}результат знает только мастер` : "бросил кубик — результат скрыт"}</p></div>`;
+  const ki = r.dice.indexOf(r.kept);
+  const dice = r.dice.map((v, i) => `<span class="die${r.dice.length > 1 && i !== ki ? " off" : ""}${i === ki && v === R.DIE ? " crit" : i === ki && v === 1 ? " fail" : ""}">${v}</span>`).join("");
+  const parts = [r.x ? `${sgn(r.x)} ${Math.abs(r.x)} ${r.x > 0 ? "крит" : "провал"}` : "", r.skill ? `${sgn(r.bonus)} ${Math.abs(r.bonus)} ${esc(r.skill)}` : "", r.mod ? `${sgn(r.mod)} ${Math.abs(r.mod)}` : ""].filter(Boolean);
+  const note = r.x > 0 ? `<span class="dx up">Крит!</span>` : r.x < 0 ? `<span class="dx down">Провал!</span>` : "";
+  return `<div class="${cls}">${top}<div class="dres"><span class="dice">${dice}</span><span class="dform">${note}${parts.length ? r.kept + " " + parts.join(" ") : ""}</span><span class="dtot">${r.total}</span></div></div>`;
+}
+// Журнал снизу вверх: старые сверху, свежий бросок внизу и светлее.
+const dlogHTML = () => rolls.length ? [...rolls].reverse().map(rollRow).join("") : `<p class="none">Бросков пока не было</p>`;
+const dlogDown = () => { const lg = $("#dlog"); if (lg) lg.scrollTop = lg.scrollHeight; };
+const asNow = () => das ?? (mode === "edit" && S?.created ? editing : "");
+function diceHTML() {
+  const A = ME?.admin, modes = R.ROLL_MODES.filter(x => !A || x[0] === "pub" || x[0] === "self");
+  if (!modes.some(x => x[0] === dset.mode)) dset.mode = "pub";
+  const as = A ? asNow() : "", own = A ? mode === "edit" && editing === as : true; // лист этого игрока открыт — знаем значения навыков
+  const sks = (!A && S?.created) || as ? R.SKILLS : [];
+  const val = id => own && S ? ` ${sgn(R.skill(S, id))}${Math.abs(R.skill(S, id))}` : "";
+  const players = A ? list.filter(p => p.created) : [];
+  if (A && as && !players.some(p => p.login === as)) players.push({ login: as, name: S?.name });
+  const hint = modes.find(x => x[0] === dset.mode)[2];
+  return `<header><b>Кубик d12</b>${A ? `<button class="sm" data-act="dclear">Очистить журнал</button>` : ""}<button class="sm" data-act="dice" aria-label="Свернуть">✕</button></header>
+    <div class="dlog" id="dlog" aria-live="polite">${dlogHTML()}</div>
+    <div class="dctl">
+      ${A ? `<label class="das">Бросает<select data-dice="as">${opt("", "Мастер", as)}${players.map(p => opt(p.login, p.name || p.login, as)).join("")}</select></label>` : ""}
+      <div class="dseg" role="radiogroup" aria-label="Кто видит результат">${modes.map(([k, l, h]) => `<button data-act="dmode" data-v="${k}" class="${dset.mode === k ? "on" : ""}" role="radio" aria-checked="${dset.mode === k}" title="${esc(h)}">${l}</button>`).join("")}</div>
+      <p class="dhint">${esc(hint)}${dset.mode === "pub" ? "" : ". Что ты бросил кубик, видят все"}.</p>
+      <div class="dseg" role="radiogroup" aria-label="Как бросать">${R.ROLL_ADV.map(([k, l]) => `<button data-act="dadv" data-v="${k}" class="${dset.adv === k ? "on" : ""}" role="radio" aria-checked="${dset.adv === k}">${l}</button>`).join("")}</div>
+      <div class="drow">${sks.length ? `<select data-dice="skill" aria-label="Навык"><option value="">Без навыка</option>${sks.map(x => opt(x.id, x.name + val(x.id), dskill)).join("")}</select>` : ""}
+        <input data-dice="mod" inputmode="numeric" value="${esc(dmod)}" placeholder="±0" aria-label="Модификатор" title="Модификатор, например +2 или -3">
+        <button class="pri" data-act="droll"${rollBusy ? " disabled" : ""}>🎲 Бросить</button></div>
+    </div>`;
+}
+function diceSync() {
+  let fab = $("#dicefab"), box = $("#dice");
+  if (!ME) { fab?.remove(); box?.remove(); clearInterval(diceT); diceT = 0; rolls = []; diceOn = false; return; }
+  if (!fab) { fab = document.createElement("button"); fab.id = "dicefab"; fab.dataset.act = "dice"; document.body.append(fab); }
+  if (!box) { box = document.createElement("aside"); box.id = "dice"; box.setAttribute("aria-label", "Кубик"); document.body.append(box); }
+  fab.innerHTML = `🎲<span>Кубик</span>${diceNew ? `<i>${diceNew}</i>` : ""}`;
+  fab.setAttribute("aria-expanded", diceOn);
+  fab.hidden = diceOn; box.hidden = !diceOn;
+  if (diceOn) { box.innerHTML = diceHTML(); dlogDown(); }
+  if (!diceT) { diceT = setInterval(pollRolls, API.demo ? 2000 : 4000); pollRolls(); }
+}
+function gotRolls(list, quiet) {
+  const old = new Set(rolls.map(r => r.id)), had = rolls.length || quiet === "first";
+  const fresh = list.filter(r => !old.has(r.id) && !r.mine);
+  rolls = list;
+  if (had && fresh.length && quiet !== "first") {
+    const r = fresh[0];
+    toast(`🎲 ${r.who}: ${r.hidden ? "бросил кубик (результат скрыт)" : `${r.skill ? r.skill + " — " : ""}${r.total}`}`);
+    if (!diceOn) diceNew += fresh.length;
+  }
+  const lg = $("#dlog");
+  if (lg) { const low = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 40; lg.innerHTML = dlogHTML(); if (low) dlogDown(); }
+  if (!diceOn) diceSync();
+}
+let rollsFirst = true;
+async function pollRolls() {
+  if (!ME || document.hidden || rollBusy) return;
+  try { const l = await API.rolls(); gotRolls(l, rollsFirst ? "first" : ""); rollsFirst = false; } catch {}
+}
+async function doRoll(skillId, as) {
+  if (rollBusy) return;
+  rollBusy = true;
+  try {
+    const l = await API.roll({ as: ME?.admin ? (as ?? asNow()) : undefined, mode: dset.mode, adv: dset.adv, skill: skillId ?? dskill, mod: parseInt(String(dmod).replace("−", "-")) || 0 });
+    rollFresh = l[0]?.id || ""; rolls = l; diceOn = true; diceNew = 0;
+  } catch (err) { toast(err.message, 1); }
+  rollBusy = false; diceSync();
+}

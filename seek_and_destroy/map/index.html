@@ -8,6 +8,8 @@ if (location.protocol === "http:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Карта СверхВселенной</title>
+<link rel="icon" type="image/png" sizes="64x64" href="../sheet/img/icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../sheet/img/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -28,6 +30,8 @@ body{color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;m
 h1,h2,h3,h4{font-family:"Exo 2",Inter,sans-serif}
 .top{background:var(--teal);color:#fff;padding:16px max(3vw,16px) 64px}
 .top .in{max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 20px}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.logo{height:clamp(44px,8vw,64px);width:auto;flex:none;filter:brightness(0) invert(1)} /* лого белым на бирюзе; цветное — убрать filter */
 .top h1{margin:0;font-size:clamp(26px,4.5vw,40px);line-height:1.05;letter-spacing:-.02em;font-weight:800}
 .top p{margin:4px 0 0;opacity:.85;font-size:15px}
 .top nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -162,7 +166,7 @@ textarea{resize:vertical;min-height:110px;line-height:1.45}
 </head>
 <body class="space">
 <header class="top"><div class="in">
-  <div><h1>Карта СверхВселенной</h1><p>Интергалактическое Авантюристское Бюро</p></div>
+  <div class="brand"><img class="logo" src="../sheet/img/logo.png" alt="ИАБ" width="352" height="160"><div><h1>Карта СверхВселенной</h1><p>Интергалактическое Авантюристское Бюро</p></div></div>
   <nav id="who"><a href="../sheet/">Личное дело</a><a href="../news/">Сводки</a></nav>
 </div></header>
 <main class="wrap" id="app"><div class="panel">Загрузка…</div></main>

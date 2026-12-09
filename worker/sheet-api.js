@@ -8,7 +8,7 @@
 //   u:<логин>  учётная запись игрока { salt, hash, v }  (v растёт при смене пароля — старые входы сгорают)
 //   s:<логин>  лист персонажа
 //   f:<логин>  счётчик неудачных попыток входа (живёт 15 минут)
-import { normalize, playerUpdate, playerReopen, playerReset, adminUpdate, forPlayer, summary, blank } from "../seek_and_destroy/sheet/rules.js";
+import { normalize, playerUpdate, playerReopen, playerReset, adminUpdate, forPlayer, summary, blank, makeRoll, rollView, ROLL_KEEP } from "../seek_and_destroy/sheet/rules.js";
 import { normalizeMap, seedMap, setHold } from "../seek_and_destroy/map/maprules.js";
 
 export const GM = "theredguylmao";      // логин мастера (всегда в нижнем регистре)
@@ -129,6 +129,29 @@ export async function handleApi(request, env, path) {
         // Бесплатный KV даёт 1000 записей в сутки — не пишем, если ничего не поменялось.
         if (!old || JSON.stringify(next) !== JSON.stringify(old)) await write(env, me.login, next);
         return J(forPlayer(next));
+      }
+    }
+
+    // Броски кубика. Кубик бросает сервер — подделать результат нельзя. Ключ rolls — 100 последних, новые сверху.
+    // Один бросок — одна запись в KV. Каждый получает только то, что ему положено видеть (rollView).
+    if (path === "rolls") {
+      const view = list => list.map(r => rollView(r, me.login, me.admin));
+      if (m === "GET") return J(view((await env.SHEETS.get("rolls", "json")) || []));
+      if (m === "POST") {
+        const b = (await body()) || {};
+        // Мастер может бросить от имени игрока: b.as — логин, бонус навыка берётся из его листа.
+        const s = me.admin ? (b.as ? await read(env, cleanLogin(b.as)) : null) : await read(env, me.login);
+        if (me.admin && b.as && !s) return ERR("Нет такого игрока", 404);
+        const r = makeRoll(s, b, me);
+        const list = (await env.SHEETS.get("rolls", "json")) || [];
+        list.unshift(r); list.splice(ROLL_KEEP);
+        await env.SHEETS.put("rolls", JSON.stringify(list));
+        return J(view(list));
+      }
+      if (m === "DELETE") {
+        if (!me.admin) return ERR("Только для мастера", 403);
+        await env.SHEETS.put("rolls", "[]");
+        return J([]);
       }
     }
 
